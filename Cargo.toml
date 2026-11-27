@@ -1,0 +1,38 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/reverb-core",
+    "crates/reverb-effects",
+    "crates/reverb-engine",
+    "crates/reverb-parameters",
+    "crates/reverb-presets",
+    "crates/reverb-gui",
+    "crates/reverb-plugin",
+    "crates/reverb-benchmarks",
+]
+default-members = [
+    "crates/reverb-core",
+    "crates/reverb-effects",
+    "crates/reverb-engine",
+    "crates/reverb-parameters",
+    "crates/reverb-presets",
+    "crates/reverb-benchmarks",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[workspace.dependencies]
+reverb-core = { path = "crates/reverb-core" }
+reverb-effects = { path = "crates/reverb-effects" }
+reverb-engine = { path = "crates/reverb-engine" }
+reverb-parameters = { path = "crates/reverb-parameters" }
+reverb-presets = { path = "crates/reverb-presets" }
+reverb-gui = { path = "crates/reverb-gui" }
+nice-plug = { version = "=0.4.2", default-features = false, features = ["vst3", "assert_process_allocs", "editor"] }
+nice-plug-egui = "=0.6.0"
+egui = "=0.37.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

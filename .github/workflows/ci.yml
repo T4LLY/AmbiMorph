@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust tools
+        run: rustup show
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install OpenSpec CLI
+        run: npm install -g @fission-ai/openspec
+      - name: Run all checks
+        shell: pwsh
+        run: ./scripts/check.ps1

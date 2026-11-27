@@ -1,0 +1,10 @@
+[package]
+name = "reverb-benchmarks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+reverb-core.workspace = true
+reverb-engine.workspace = true

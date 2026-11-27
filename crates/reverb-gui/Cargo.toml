@@ -1,0 +1,9 @@
+[package]
+name = "reverb-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui.workspace = true

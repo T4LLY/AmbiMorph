@@ -1,0 +1,18 @@
+[package]
+name = "reverb-plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+nice-plug.workspace = true
+nice-plug-egui.workspace = true
+egui.workspace = true
+reverb-core.workspace = true
+reverb-engine.workspace = true
+reverb-parameters.workspace = true
+reverb-gui.workspace = true

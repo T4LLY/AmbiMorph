@@ -1,0 +1,45 @@
+# AmbiMorph
+
+Lightweight semi-modular algorithmic reverb. Initial development version: 0.1.0.
+
+Phase 1 is a foundation and host-connection smoke test, not a finished reverb.
+The plugin passes the dry signal through and exposes Output Gain only. All DSP
+algorithms and final product features remain governed by OpenSpec.
+
+## Windows x64 development
+
+Install Rust Stable (MSVC target and C++ build tools), Node.js and OpenSpec CLI.
+From the repository root:
+
+```powershell
+./scripts/check.ps1 -BootstrapLock
+```
+
+The first run generates `Cargo.lock` only if it does not exist. Review and commit
+that file; all subsequent CI runs use `--locked` and fail if it is absent or stale.
+If formatting differs, run `cargo fmt --all` and repeat the checks. The check
+script runs all checks even when an earlier command fails and reports exit codes.
+
+```powershell
+./scripts/dependency-inventory.ps1
+./scripts/build-vst3.ps1
+cargo run --locked --release -p reverb-benchmarks
+```
+
+The VST3 bundle is created in `artifacts/AmbiMorph.vst3`. Copy the bundle to a DAW
+VST3 scan directory for the smoke test. Verify stereo and mono-to-stereo signal
+routing, unity at 0 dB, gain automation, parameter state recall, GUI open/close,
+and zero reported latency. Check actual Windows x64 build and DAW behavior;
+this patch does not claim those tests have passed. Vendor name is provisional;
+URL/email and distribution metadata require confirmation before release.
+
+The dependency inventory is a starting point, not a completed license audit.
+Review resolved license texts, feature selection, and redistributable notices
+before distributing a binary. No release or tag is implied by a source patch.
+
+References for the chosen API: https://docs.rs/nice-plug/0.4.2/nice_plug/prelude/trait.Plugin.html,
+https://docs.rs/nice-plug-egui/latest/nice_plug_egui/ (0.6.0 API inspected),
+and https://docs.rs/egui/0.37.0/egui/.
+
+See `openspec/changes/add-modular-reverb/` for the product specification and the
+remaining approval/validation gates.

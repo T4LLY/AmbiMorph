@@ -38,11 +38,18 @@ struct Processor {
     state: State,
     info: PreparedInfo,
 }
-fn cascade(ms: f32, stages: usize, a: f32, rate: f32) -> Result<Vec<AllPass>, PrepareError> {
+fn cascade(
+    ms: f32,
+    stages: usize,
+    a: f32,
+    rate: f32,
+    channel: u32,
+) -> Result<Vec<AllPass>, PrepareError> {
     (0..stages)
         .map(|i| {
             // Incommensurate delays with a controlled total time scale.
-            let length = ms / stages as f32 * (0.57 + 0.86 * ((i * 37 % 101) as f32 / 100.0));
+            let position = (i * 37 + channel as usize * 19) % 101;
+            let length = ms / stages as f32 * (0.57 + 0.86 * (position as f32 / 100.0));
             AllPass::new(samples(length, rate), if i % 2 == 0 { a } else { -a }, rate)
         })
         .collect()
@@ -61,10 +68,12 @@ fn taps(
     rate: f32,
     bloom: bool,
     signed: bool,
+    channel: u32,
 ) -> Result<Fir, PrepareError> {
     let length = samples(ms, rate);
-    let mut seed = 0x1234_5678_u32;
-    let mut values = Vec::with_capacity(density);
+    let mut seed = 0x1234_5678_u32 ^ channel.wrapping_mul(0x9e37_79b9);
+    let mut signs = seed ^ 0x85eb_ca6b;
+    let mut values: Vec<(usize, f32)> = Vec::with_capacity(density);
     for i in 0..density {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
         let frac = (i as f32 + (seed >> 8) as f32 / 16777216.0) / density as f32;
@@ -73,12 +82,22 @@ fn taps(
         } else {
             (-2.0 * frac).exp()
         };
-        let sign = if signed && (seed & 0x8000_0000) != 0 {
+        signs = signs.wrapping_mul(1664525).wrapping_add(1013904223);
+        let sign = if signed && (signs & 0x8000_0000) != 0 {
             -1.0
         } else {
             1.0
         };
-        values.push(((frac * length as f32).round() as usize, gain * sign));
+        let delay = (frac * length as f32).round() as usize;
+        // Quantization can put adjacent taps on the same sample. Normalize
+        // the actual impulse response, not the pre-quantized coefficients.
+        if let Some((last, g)) = values.last_mut()
+            && *last == delay
+        {
+            *g += gain * sign;
+        } else {
+            values.push((delay, gain * sign));
+        }
     }
     let norm = if signed {
         values.iter().map(|(_, x)| x * x).sum::<f32>().sqrt()
@@ -94,6 +113,7 @@ fn taps(
 pub(super) fn prepare(
     t: &Texture,
     spec: PrepareSpec,
+    channel: u32,
 ) -> Result<Box<dyn PreparedModule>, PrepareError> {
     let rate = spec.sample_rate();
     let state = match *t {
@@ -106,6 +126,7 @@ pub(super) fn prepare(
             count(stages, 2, 8)?,
             range(diffusion, 0.1, 0.9)?,
             rate,
+            channel,
         )?),
         Texture::Bloom { rise_ms, density } => State::Taps(
             taps(
@@ -114,6 +135,7 @@ pub(super) fn prepare(
                 rate,
                 true,
                 true,
+                channel,
             )?,
             None,
         ),
@@ -128,6 +150,7 @@ pub(super) fn prepare(
                 rate,
                 false,
                 true,
+                channel,
             )?,
             Some(LowPass::new(range(color_hz, 100.0, 12000.0)?, rate)),
         ),
@@ -138,6 +161,7 @@ pub(super) fn prepare(
                 rate,
                 false,
                 false,
+                0,
             )?,
             None,
         ),
@@ -158,6 +182,11 @@ pub(super) fn prepare(
                             hz * (0.63 + i as f32 * 0.19),
                             rate,
                         )
+                        .map(|delay| {
+                            let phase = std::f32::consts::TAU * i as f32 / voices as f32
+                                + channel as f32 * std::f32::consts::FRAC_PI_2;
+                            delay.with_phase(phase)
+                        })
                     })
                     .collect::<Result<_, _>>()?,
             )
@@ -170,8 +199,8 @@ pub(super) fn prepare(
             let ms = range(smear_ms, 5.0, 250.0)?;
             State::Multiband(
                 LowPass::new(range(crossover_hz, 100.0, 10000.0)?, rate),
-                cascade(ms, 6, 0.7, rate)?,
-                cascade(ms * range(high_ratio, 0.1, 2.0)?, 4, 0.65, rate)?,
+                cascade(ms, 6, 0.7, rate, channel)?,
+                cascade(ms * range(high_ratio, 0.1, 2.0)?, 4, 0.65, rate, channel)?,
             )
         }
         Texture::Body { drive, color_hz } => State::Body(

@@ -69,7 +69,7 @@ impl PreparedChain {
             } else {
                 1.0
             };
-            result.compensation *= gain;
+            result.compensation *= (1.0 - slot.mix) + slot.mix * gain;
             result.memory_bytes = result.memory_bytes.saturating_add(info.memory_bytes);
             result.delay_samples = result
                 .delay_samples
@@ -89,6 +89,7 @@ impl PreparedChain {
         result.memory_bytes = result
             .memory_bytes
             .saturating_add(result.modules.capacity() * std::mem::size_of::<ActiveModule>());
+        result.compensation = (1.0 - mix) + mix * result.compensation;
         Ok(result)
     }
 
@@ -104,6 +105,7 @@ impl PreparedChain {
         }
     }
 
+    /// Mix-weighted static attenuation indicator, not measured signal gain.
     pub fn compensation(&self) -> f32 {
         self.compensation
     }

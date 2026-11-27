@@ -1,3 +1,5 @@
+pub mod quality;
+
 use reverb_core::audio::{BusLayout, PrepareSpec};
 use reverb_engine::PassThrough;
 

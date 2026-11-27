@@ -1,9 +1,15 @@
+mod quality_run;
+
 use reverb_core::audio::{BusLayout, PrepareSpec};
 use reverb_engine::{Reverb, preview::preview_config, profiling::BlockProfiler};
 use reverb_parameters::{DelayLines, DiffusionEngine};
 use std::hint::black_box;
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--quality") {
+        quality_run::run();
+        return;
+    }
     let rate = 48_000.0;
     let block = 128;
     let spec =

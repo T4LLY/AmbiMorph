@@ -149,6 +149,8 @@ Sine、Triangle、Sample & Hold、Smooth Random、Random Walk、Envelope Followe
 
 v0.1.15の試聴候補は帰還外に限定した共通変調、実装済みのステレオFXパラメーター、ホストMaster Depth、Modulationプリセットを接続する。候補の数値、テンポフォールバック、位置指定、未承認事項は `phase-9-status.md` に記録し、製品仕様の承認・計測の完了とは区別する。
 
+v0.1.16の音響改善候補、測定手順及び未解決の承認事項は `phase-10-status.md` に記録する。測定値・製品合格を未実測のまま確定しない。
+
 ### 8. State transitions and realtime architecture
 
 | 変更 | 遷移 |

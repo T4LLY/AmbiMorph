@@ -9,3 +9,6 @@ publish = false
 reverb-core.workspace = true
 reverb-engine.workspace = true
 reverb-parameters.workspace = true
+reverb-effects.workspace = true
+reverb-ir.workspace = true
+reverb-presets.workspace = true

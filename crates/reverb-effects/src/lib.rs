@@ -6,9 +6,11 @@ mod filters;
 mod moving;
 mod texture;
 mod time;
+mod trial;
 pub use catalog::Effect;
 pub use filters::FilterKind;
 pub use texture::{StereoEffect, StereoParameter, TEXTURE_IDS, Texture};
+pub use trial::trial_effect;
 
 pub const LIGHTWEIGHT: &[&str] = &[
     "allpass",

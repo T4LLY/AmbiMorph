@@ -84,8 +84,8 @@ impl Network {
         })
     }
 
-    /// Minimum static safety gain; 1 means no extra attenuation. This is not
-    /// an RT60 measurement. Spectral/scattering combinations remain approximate.
+    /// Minimum mix-weighted static attenuation indicator; 1 means no extra
+    /// safety attenuation. This is not a measured gain or RT60.
     pub fn compensation(&self) -> f32 {
         self.decay
             .iter()

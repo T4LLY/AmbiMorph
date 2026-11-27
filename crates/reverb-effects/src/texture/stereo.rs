@@ -103,6 +103,10 @@ impl StereoEffect {
             }) => State::Tank(Box::new(DualTank::prepare(
                 spec, *short_s, *long_s, *size, *balance,
             )?)),
+            Effect::Texture(texture) => State::Mono([
+                texture.prepare_channel(spec, 0)?,
+                texture.prepare_channel(spec, 1)?,
+            ]),
             _ => State::Mono([effect.prepare(spec)?, effect.prepare(spec)?]),
         };
         let (bytes, delay) = match &state {

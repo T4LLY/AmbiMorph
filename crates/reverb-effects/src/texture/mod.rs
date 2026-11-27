@@ -275,23 +275,31 @@ impl Texture {
         &self,
         spec: PrepareSpec,
     ) -> Result<Box<dyn PreparedModule>, PrepareError> {
+        self.prepare_channel(spec, 0)
+    }
+
+    pub(super) fn prepare_channel(
+        &self,
+        spec: PrepareSpec,
+        channel: u32,
+    ) -> Result<Box<dyn PreparedModule>, PrepareError> {
         match *self {
             Self::Granular {
                 grain_ms,
                 jitter_ms,
                 cents,
                 voices,
-            } => grains::prepare(spec, grain_ms, jitter_ms, cents, voices, false),
+            } => grains::prepare(spec, grain_ms, jitter_ms, cents, voices, false, channel),
             Self::Halo {
                 grain_ms,
                 cents,
                 voices,
-            } => grains::prepare(spec, grain_ms, 0.0, cents, voices, false),
+            } => grains::prepare(spec, grain_ms, 0.0, cents, voices, false, channel),
             Self::Reverse {
                 grain_ms,
                 jitter_ms,
                 voices,
-            } => grains::prepare(spec, grain_ms, jitter_ms, 0.0, voices, true),
+            } => grains::prepare(spec, grain_ms, jitter_ms, 0.0, voices, true, channel),
             Self::Spectral {
                 block,
                 radius,
@@ -322,7 +330,7 @@ impl Texture {
             Self::Spatial { .. } | Self::Cross { .. } | Self::DualTank { .. } => {
                 Err(PrepareError::UnsupportedConfiguration)
             }
-            _ => diffusion::prepare(self, spec),
+            _ => diffusion::prepare(self, spec, channel),
         }
     }
 }

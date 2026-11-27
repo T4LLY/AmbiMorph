@@ -4,6 +4,7 @@ use reverb_core::module::PrepareError;
 
 pub(crate) struct Oscillator {
     phase: f32,
+    initial_phase: f32,
     step: f32,
 }
 impl Oscillator {
@@ -13,11 +14,12 @@ impl Oscillator {
         }
         Ok(Self {
             phase: 0.0,
+            initial_phase: 0.0,
             step: std::f32::consts::TAU * hz / rate,
         })
     }
     pub(crate) fn reset(&mut self) {
-        self.phase = 0.0;
+        self.phase = self.initial_phase;
     }
     pub(crate) fn tick(&mut self) -> (f32, f32) {
         let pair = self.phase.sin_cos();
@@ -122,6 +124,11 @@ impl ModDelay {
             bound,
         })
     }
+    pub(crate) fn with_phase(mut self, phase: f32) -> Self {
+        self.osc.initial_phase = phase.rem_euclid(std::f32::consts::TAU);
+        self.osc.reset();
+        self
+    }
     pub(crate) fn bytes(&self) -> usize {
         self.ring.len() * 4
     }
@@ -161,7 +168,10 @@ impl FrequencyShift {
             })
             .collect();
         let quadrature = Fir::new(taps, rate)?;
-        let bound = (1.0 + quadrature.bound) * (1.0 + 1e-6);
+        // At each sample, (cos, -sin) has unit norm. By Cauchy-Schwarz,
+        // y² <= i² + q², even with time-varying phase. The delayed dry
+        // branch has L2 norm one, and the FIR branch has its certified bound.
+        let bound = 1.0_f32.hypot(quadrature.bound) * (1.0 + 1e-6);
         Ok(Self {
             quadrature,
             dry: Ring::new(half),

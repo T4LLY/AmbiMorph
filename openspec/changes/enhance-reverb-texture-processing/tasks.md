@@ -34,3 +34,11 @@
 - [x] 6.2 既存Varispeedと別の有限長IR向けWSOLA系時間伸縮をGUIとオフライン処理へ追加する。
 - [x] 6.3 リセット、有限出力、持続動作、ピッチ・長さ、チャンネル整合、資源制限のテストを追加する。
 - [ ] 6.4 CI・OpenSpec strict・DAW試聴・実測を行う。
+
+## 7. Phase 10: acoustic quality and measurement candidates
+- [x] 7.1 Spectral Mistの周波数方向のパワー再配分、粒子読み取りの4点補間、拡散・変調の左右独立化を実装する。
+- [x] 7.2 Frequency Shiftの帰還上界をCauchy-Schwarzで改善し、Mixを考慮した補償指標と回帰テストを追加する。
+- [x] 7.3 GUIと共有する44 FXの試験設定、9 FDN構成、22試聴候補のオフライン測定コマンドと測定テストを追加する。
+- [ ] 7.4 CI・OpenSpec strict、音響・負荷測定、音量を揃えたDAW試聴、長時間・最大構成の検証を実行する。
+- [ ] 7.5 測定に基づき試聴プリセットと旧Block系の音質を調整し、承認済み閾値で評価する。
+- [ ] 7.6 メインAttack/Bloom/Tail Shapeの未承認の意味・範囲と非指数減衰を確定し、実装・検証する。

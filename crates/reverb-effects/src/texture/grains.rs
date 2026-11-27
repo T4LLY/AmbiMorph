@@ -14,6 +14,7 @@ struct Grains {
     window: Vec<f32>,
     voices: Vec<Voice>,
     seed: u32,
+    initial_seed: u32,
     jitter: f32,
     base: f32,
     reverse: bool,
@@ -26,6 +27,7 @@ pub(super) fn prepare(
     cents: f32,
     voices: usize,
     reverse: bool,
+    channel: u32,
 ) -> Result<Box<dyn PreparedModule>, PrepareError> {
     let rate = spec.sample_rate();
     let n = samples(range(grain_ms, 20.0, 300.0)?, rate);
@@ -51,6 +53,7 @@ pub(super) fn prepare(
         window,
         voices,
         seed: 42,
+        initial_seed: 42 ^ channel.wrapping_mul(0x9e37_79b9),
         jitter,
         base,
         reverse,
@@ -63,13 +66,32 @@ fn random(seed: &mut u32) -> f32 {
     *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
     (*seed >> 8) as f32 / 16777216.0
 }
+// Four-point Catmull-Rom interpolation avoids the high-frequency droop
+// of linear interpolation on repeated fractional reads. Grain preparation
+// reserves two guard samples on either side of every valid read position.
+// This is feed-forward only: no contractive feedback bound is claimed.
+fn cubic_read(ring: &Ring, delay: f32) -> f32 {
+    let i = delay.floor() as usize;
+    let t = delay - i as f32;
+    let [a, b, c, d] = [
+        ring.ago(i - 1),
+        ring.ago(i),
+        ring.ago(i + 1),
+        ring.ago(i + 2),
+    ];
+    let p = 0.5 * (c - a);
+    let q = a - 2.5 * b + 2.0 * c - 0.5 * d;
+    let r = 0.5 * (d - a) + 1.5 * (b - c);
+    ((r * t + q) * t + p) * t + b
+}
+
 impl PreparedModule for Grains {
     fn info(&self) -> PreparedInfo {
         self.info
     }
     fn reset(&mut self) {
         self.ring.reset();
-        self.seed = 42;
+        self.seed = self.initial_seed;
         let voices = self.voices.len();
         for (i, v) in self.voices.iter_mut().enumerate() {
             v.age = i * self.window.len() / voices;
@@ -87,7 +109,7 @@ impl PreparedModule for Grains {
             };
             let d = self.base + v.jitter + slope * v.age as f32;
             let w = self.window[v.age];
-            y += self.ring.fractional(d) * w;
+            y += cubic_read(&self.ring, d) * w;
             norm += w;
             v.age += 1;
             if v.age == self.window.len() {

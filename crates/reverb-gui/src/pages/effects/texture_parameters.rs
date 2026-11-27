@@ -1,0 +1,142 @@
+use crate::widgets::{Field, Knob, Scale};
+use reverb_effects::Texture;
+
+pub(super) fn block_size(ui: &mut egui::Ui, block: &mut usize, min: usize) {
+    egui::ComboBox::from_id_salt("fft_block")
+        .selected_text(format!("{block} samples"))
+        .show_ui(ui, |ui| {
+            for n in [16, 32, 64, 128, 256, 512, 1024, 2048, 4096] {
+                if n >= min {
+                    ui.selectable_value(block, n, format!("{n} samples"));
+                }
+            }
+        });
+}
+fn knob(ui: &mut egui::Ui, name: &str, x: &mut f32, min: f32, max: f32, unit: &'static str) {
+    Knob::new(name, x, Scale::linear(min, max))
+        .unit(unit)
+        .show(ui);
+}
+fn number(ui: &mut egui::Ui, name: &str, x: &mut usize, min: usize, max: usize) {
+    Field::new(name, x, min..=max).show(ui);
+}
+fn smear(ui: &mut egui::Ui, x: &mut f32) {
+    knob(ui, "Smear", x, 5.0, 250.0, "ms");
+}
+fn grain(ui: &mut egui::Ui, x: &mut f32) {
+    knob(ui, "Grain", x, 20.0, 300.0, "ms");
+}
+fn jitter(ui: &mut egui::Ui, x: &mut f32) {
+    knob(ui, "Jitter", x, 0.0, 500.0, "ms");
+}
+fn cents(ui: &mut egui::Ui, x: &mut f32) {
+    Knob::new("Detune", x, Scale::linear(0.0, 1200.0))
+        .unit("cent")
+        .show(ui);
+}
+fn voices(ui: &mut egui::Ui, x: &mut usize) {
+    number(ui, "Voices", x, 2, 16);
+}
+fn color(ui: &mut egui::Ui, x: &mut f32) {
+    Knob::new("Color", x, Scale::log(100.0, 12000.0))
+        .unit("Hz")
+        .show(ui);
+}
+pub(super) fn draw(ui: &mut egui::Ui, t: &mut Texture) {
+    ui.horizontal_wrapped(|ui| match t {
+        Texture::Cloud {
+            smear_ms,
+            stages,
+            diffusion,
+        } => {
+            smear(ui, smear_ms);
+            number(ui, "Stages", stages, 2, 8);
+            knob(ui, "Diffusion", diffusion, 0.1, 0.9, "");
+        }
+        Texture::Bloom { rise_ms, density } => {
+            knob(ui, "Rise", rise_ms, 20.0, 500.0, "ms");
+            number(ui, "Taps", density, 8, 128);
+        }
+        Texture::Organic {
+            depth_ms,
+            rate_hz,
+            voices: v,
+        } => {
+            knob(ui, "Depth", depth_ms, 0.05, 5.0, "ms");
+            Knob::new("Rate", rate_hz, Scale::log(0.02, 3.0))
+                .unit("Hz")
+                .show(ui);
+            voices(ui, v);
+        }
+        Texture::DarkVelvet {
+            smear_ms,
+            density,
+            color_hz,
+        } => {
+            smear(ui, smear_ms);
+            number(ui, "Taps", density, 8, 128);
+            color(ui, color_hz);
+        }
+        Texture::MultiTap { smear_ms, density } => {
+            smear(ui, smear_ms);
+            number(ui, "Taps", density, 8, 128);
+        }
+        Texture::Multiband {
+            smear_ms,
+            crossover_hz,
+            high_ratio,
+        } => {
+            smear(ui, smear_ms);
+            Knob::new("Crossover", crossover_hz, Scale::log(100.0, 10000.0))
+                .unit("Hz")
+                .show(ui);
+            knob(ui, "High ratio", high_ratio, 0.1, 2.0, "x");
+        }
+        Texture::Granular {
+            grain_ms,
+            jitter_ms,
+            cents: c,
+            voices: v,
+        } => {
+            grain(ui, grain_ms);
+            jitter(ui, jitter_ms);
+            cents(ui, c);
+            voices(ui, v);
+        }
+        Texture::Spectral {
+            block,
+            radius,
+            persistence,
+        } => {
+            block_size(ui, block, 256);
+            number(ui, "Blur bins", radius, 1, 32);
+            knob(ui, "Persistence", persistence, 0.0, 0.98, "");
+        }
+        Texture::Halo {
+            grain_ms,
+            cents: c,
+            voices: v,
+        } => {
+            grain(ui, grain_ms);
+            cents(ui, c);
+            voices(ui, v);
+        }
+        Texture::Reverse {
+            grain_ms,
+            jitter_ms,
+            voices: v,
+        } => {
+            grain(ui, grain_ms);
+            jitter(ui, jitter_ms);
+            voices(ui, v);
+        }
+        Texture::Body { drive, color_hz } => {
+            knob(ui, "Drive", drive, 1.0, 8.0, "x");
+            color(ui, color_hz);
+        }
+        Texture::Softener { attack_ms, amount } => {
+            knob(ui, "Time", attack_ms, 0.1, 30.0, "ms");
+            knob(ui, "Amount", amount, 0.0, 1.0, "");
+        }
+    });
+}

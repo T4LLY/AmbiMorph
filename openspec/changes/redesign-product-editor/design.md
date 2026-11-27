@@ -85,7 +85,7 @@ Knobのダブルクリック既定値は `ScalarId` の既定値を使う。既�
 - 左: チェーン選択（追加・複製・削除）、チェーンMix/Bypass、割当ライン表示、モジュールカード（ドラッグ＆ドロップ並べ替え、ON/OFF、選択）、「+ Add Effect」（検索とカテゴリー: Diffusion / Filter / Modulation / Nonlinear / Dynamics）。
 - 右: 選択モジュールの専用パネル（Mix、型ごとのパラメーター、複製、削除）。連続値はKnob、サンプル数・段数等の整数はParameterField、Dispersion/Velvetのセクション・タップは表で編集する。
 - UI上の範囲は既存の検証条件（例: All-pass係数 |a|<1、Phaser |center|+depth<1、Frequency Shift half taps 2～256）を超えない編集範囲とする（暫定。音楽的範囲は未承認）。不正値はcommitされず、検証エラーとして表示される。
-- 下部: ライン×チェーンの割当表。高負荷FXは従来通り無効と明示する。
+- 下部: ライン×チェーンの割当表。高負荷FXはPre/Post/Parallelで試験使用可能とし、帰還への割当は拒否する（enhance-reverb-texture-processing）。
 - チェーン/モジュールの部分プリセットはPresetsのスコープ（FX Chain/Module）と選択対象を共有する。
 
 ## 8. IR

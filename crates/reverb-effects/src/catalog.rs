@@ -5,6 +5,7 @@ use reverb_core::module::{ModuleParameter, ParameterKind};
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum Effect {
+    Texture(crate::Texture),
     AllPass {
         samples: usize,
         coefficient: f32,
@@ -140,8 +141,12 @@ const DRIVE: &[ModuleParameter] = &[p("drive", F, "ratio")];
 const BLOCK: &[ModuleParameter] = &[p("block", I, "samples")];
 
 impl Effect {
+    pub fn external_only(&self) -> bool {
+        matches!(self, Self::Texture(_)) || crate::HIGH_COST.contains(&self.catalogue_id())
+    }
     pub(crate) fn catalogue_id(&self) -> &'static str {
         match self {
+            Self::Texture(t) => t.id(),
             Self::AllPass { .. } => "allpass",
             Self::NestedAllPass { .. } => "nested_allpass",
             Self::Dispersion { .. } => "dispersion",
@@ -172,6 +177,7 @@ impl Effect {
     }
     pub(crate) fn catalogue_parameters(&self) -> &'static [ModuleParameter] {
         match self {
+            Self::Texture(t) => t.parameters(),
             Self::AllPass { .. } => ALLPASS,
             Self::NestedAllPass { .. } => NESTED,
             Self::Dispersion { .. } | Self::VelvetDiffusion { .. } => &[], // structured tap/section arrays, not scalar automation

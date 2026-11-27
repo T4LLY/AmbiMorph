@@ -1,5 +1,7 @@
 //! Whole wet graph transition. The outer dry and gain paths remain single.
 //! Prepared graphs and their destruction are exclusively control-side work.
+use crate::chains::ChainAssignments;
+use crate::wet_fx::WetFx;
 use reverb_core::audio::{BusLayout, PrepareSpec};
 use reverb_core::network::Network;
 use reverb_core::wet::{WetConfig, WetError, WetPath};
@@ -7,6 +9,7 @@ use reverb_core::wet::{WetConfig, WetError, WetPath};
 #[derive(Debug)]
 pub struct PreparedWet {
     path: WetPath,
+    fx: WetFx,
     rate: f32,
     layout: BusLayout,
 }
@@ -15,9 +18,27 @@ impl PreparedWet {
     pub fn prepare(spec: PrepareSpec, config: &WetConfig) -> Result<Box<Self>, WetError> {
         Ok(Box::new(Self {
             path: WetPath::prepare(spec, config)?,
+            fx: WetFx::default(),
             rate: spec.sample_rate(),
             layout: spec.layout(),
         }))
+    }
+    pub fn install_wet_fx(
+        &mut self,
+        spec: PrepareSpec,
+        chains: &ChainAssignments,
+    ) -> Result<(), reverb_core::module::PrepareError> {
+        self.fx = WetFx::prepare(spec, chains)?;
+        Ok(())
+    }
+    fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+        let pre = self.fx.pre(x);
+        let wet = self.path.process(pre);
+        self.fx.finish(x, wet)
+    }
+    fn reset(&mut self) {
+        self.path.reset();
+        self.fx.reset();
     }
     pub(crate) fn matches_spec(&self, spec: PrepareSpec) -> bool {
         self.rate == spec.sample_rate() && self.layout == spec.layout()
@@ -56,6 +77,9 @@ impl WetTransition {
         self.pristine = false;
         self.active.network_mut()
     }
+    pub(crate) fn fx_memory_bytes(&self) -> usize {
+        self.active.fx.memory_bytes() + self.old.as_ref().map_or(0, |old| old.fx.memory_bytes())
+    }
     pub(crate) fn occupied(&self) -> bool {
         self.old.is_some()
     }
@@ -86,9 +110,9 @@ impl WetTransition {
         }
     }
     pub(crate) fn reset(&mut self) {
-        self.active.path.reset();
+        self.active.reset();
         if let Some(old) = &mut self.old {
-            old.path.reset();
+            old.reset();
         }
         self.remaining = 0;
         self.pristine = true;
@@ -97,6 +121,7 @@ impl WetTransition {
         if self.remaining == 0 {
             if self.pristine
                 && x == [0.0; 2]
+                && self.active.fx.is_empty()
                 && self.active.network().active_modules() == 0
                 && !self.active.network().freeze_active()
                 && !self.active.network().chain_transition_active()
@@ -104,7 +129,7 @@ impl WetTransition {
                 return [0.0; 2];
             }
             self.pristine = false;
-            return self.active.path.process(x);
+            return self.active.process(x);
         }
         let t = 1.0 - self.remaining as f32 / self.total as f32;
         self.remaining -= 1;
@@ -114,9 +139,8 @@ impl WetTransition {
             .old
             .as_mut()
             .expect("transition invariant")
-            .path
             .process(x.map(|v| v * (1.0 - t)));
-        let b = self.active.path.process(x);
+        let b = self.active.process(x);
         std::array::from_fn(|i| a[i] * (1.0 - t) + b[i] * t)
     }
 }

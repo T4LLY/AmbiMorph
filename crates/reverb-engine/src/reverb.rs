@@ -94,6 +94,10 @@ impl Reverb {
         self.wet.network().faulted()
     }
 
+    pub fn fx_memory_bytes(&self) -> usize {
+        self.wet.fx_memory_bytes() + self.wet.network().chain_memory_bytes()
+    }
+
     pub fn network(&self) -> &Network {
         self.wet.network()
     }

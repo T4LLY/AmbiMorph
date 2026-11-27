@@ -1,0 +1,227 @@
+//! Feed-forward texture processors. Feedback certification is deliberately separate.
+mod diffusion;
+mod grains;
+mod spectral;
+
+use reverb_core::audio::PrepareSpec;
+use reverb_core::module::{
+    FreezeCompatibility, GainEvidence, ModuleParameter, ParameterKind, PrepareError, PreparedInfo,
+    PreparedModule,
+};
+
+pub const TEXTURE_IDS: &[&str] = &[
+    "cloud_diffuser",
+    "bloom",
+    "organic_modulation",
+    "dark_velvet",
+    "multi_tap_smear",
+    "multiband_diffusion",
+    "granular_cloud",
+    "spectral_mist",
+    "harmonic_halo",
+    "reverse_cloud",
+    "soft_body",
+    "transient_softener",
+];
+
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
+pub enum Texture {
+    Cloud {
+        smear_ms: f32,
+        stages: usize,
+        diffusion: f32,
+    },
+    Bloom {
+        rise_ms: f32,
+        density: usize,
+    },
+    Organic {
+        depth_ms: f32,
+        rate_hz: f32,
+        voices: usize,
+    },
+    DarkVelvet {
+        smear_ms: f32,
+        density: usize,
+        color_hz: f32,
+    },
+    MultiTap {
+        smear_ms: f32,
+        density: usize,
+    },
+    Multiband {
+        smear_ms: f32,
+        crossover_hz: f32,
+        high_ratio: f32,
+    },
+    Granular {
+        grain_ms: f32,
+        jitter_ms: f32,
+        cents: f32,
+        voices: usize,
+    },
+    Spectral {
+        block: usize,
+        radius: usize,
+        persistence: f32,
+    },
+    Halo {
+        grain_ms: f32,
+        cents: f32,
+        voices: usize,
+    },
+    Reverse {
+        grain_ms: f32,
+        jitter_ms: f32,
+        voices: usize,
+    },
+    Body {
+        drive: f32,
+        color_hz: f32,
+    },
+    Softener {
+        attack_ms: f32,
+        amount: f32,
+    },
+}
+
+const fn p(id: &'static str, kind: ParameterKind, unit: &'static str) -> ModuleParameter {
+    ModuleParameter {
+        id,
+        kind,
+        unit,
+        numeric_range: None,
+        modulation_allowed: false,
+    }
+}
+use ParameterKind::{Float as F, Integer as I};
+const SMEAR: ModuleParameter = p("smear_ms", F, "ms");
+const DENSITY: ModuleParameter = p("density", I, "count");
+const GRAIN: ModuleParameter = p("grain_ms", F, "ms");
+const JITTER: ModuleParameter = p("jitter_ms", F, "ms");
+const CENTS: ModuleParameter = p("cents", F, "cents");
+const VOICES: ModuleParameter = p("voices", I, "count");
+const COLOR: ModuleParameter = p("color_hz", F, "Hz");
+
+const CLOUD_PARAMS: &[ModuleParameter] =
+    &[SMEAR, p("stages", I, "count"), p("diffusion", F, "ratio")];
+const BLOOM_PARAMS: &[ModuleParameter] = &[p("rise_ms", F, "ms"), DENSITY];
+const ORGANIC_PARAMS: &[ModuleParameter] = &[p("depth_ms", F, "ms"), p("rate_hz", F, "Hz"), VOICES];
+const DARKVELVET_PARAMS: &[ModuleParameter] = &[SMEAR, DENSITY, COLOR];
+const MULTITAP_PARAMS: &[ModuleParameter] = &[SMEAR, DENSITY];
+const MULTIBAND_PARAMS: &[ModuleParameter] = &[
+    SMEAR,
+    p("crossover_hz", F, "Hz"),
+    p("high_ratio", F, "ratio"),
+];
+const GRANULAR_PARAMS: &[ModuleParameter] = &[GRAIN, JITTER, CENTS, VOICES];
+const SPECTRAL_PARAMS: &[ModuleParameter] = &[
+    p("block", I, "samples"),
+    p("radius", I, "bins"),
+    p("persistence", F, "ratio"),
+];
+const HALO_PARAMS: &[ModuleParameter] = &[GRAIN, CENTS, VOICES];
+const REVERSE_PARAMS: &[ModuleParameter] = &[GRAIN, JITTER, VOICES];
+const BODY_PARAMS: &[ModuleParameter] = &[p("drive", F, "ratio"), COLOR];
+const SOFTENER_PARAMS: &[ModuleParameter] = &[p("attack_ms", F, "ms"), p("amount", F, "ratio")];
+
+impl Texture {
+    pub(crate) fn id(&self) -> &'static str {
+        match self {
+            Self::Cloud { .. } => "cloud_diffuser",
+            Self::Bloom { .. } => "bloom",
+            Self::Organic { .. } => "organic_modulation",
+            Self::DarkVelvet { .. } => "dark_velvet",
+            Self::MultiTap { .. } => "multi_tap_smear",
+            Self::Multiband { .. } => "multiband_diffusion",
+            Self::Granular { .. } => "granular_cloud",
+            Self::Spectral { .. } => "spectral_mist",
+            Self::Halo { .. } => "harmonic_halo",
+            Self::Reverse { .. } => "reverse_cloud",
+            Self::Body { .. } => "soft_body",
+            Self::Softener { .. } => "transient_softener",
+        }
+    }
+    pub(crate) fn parameters(&self) -> &'static [ModuleParameter] {
+        match self {
+            Self::Cloud { .. } => CLOUD_PARAMS,
+            Self::Bloom { .. } => BLOOM_PARAMS,
+            Self::Organic { .. } => ORGANIC_PARAMS,
+            Self::DarkVelvet { .. } => DARKVELVET_PARAMS,
+            Self::MultiTap { .. } => MULTITAP_PARAMS,
+            Self::Multiband { .. } => MULTIBAND_PARAMS,
+            Self::Granular { .. } => GRANULAR_PARAMS,
+            Self::Spectral { .. } => SPECTRAL_PARAMS,
+            Self::Halo { .. } => HALO_PARAMS,
+            Self::Reverse { .. } => REVERSE_PARAMS,
+            Self::Body { .. } => BODY_PARAMS,
+            Self::Softener { .. } => SOFTENER_PARAMS,
+        }
+    }
+    pub(crate) fn prepare(
+        &self,
+        spec: PrepareSpec,
+    ) -> Result<Box<dyn PreparedModule>, PrepareError> {
+        match *self {
+            Self::Granular {
+                grain_ms,
+                jitter_ms,
+                cents,
+                voices,
+            } => grains::prepare(spec, grain_ms, jitter_ms, cents, voices, false),
+            Self::Halo {
+                grain_ms,
+                cents,
+                voices,
+            } => grains::prepare(spec, grain_ms, 0.0, cents, voices, false),
+            Self::Reverse {
+                grain_ms,
+                jitter_ms,
+                voices,
+            } => grains::prepare(spec, grain_ms, jitter_ms, 0.0, voices, true),
+            Self::Spectral {
+                block,
+                radius,
+                persistence,
+            } => spectral::prepare(block, radius, persistence),
+            _ => diffusion::prepare(self, spec),
+        }
+    }
+}
+
+fn info(bytes: usize, delay: usize) -> PreparedInfo {
+    PreparedInfo {
+        memory_bytes: bytes,
+        internal_delay_samples: delay,
+        additional_path_delay_samples: delay,
+        gain_evidence: GainEvidence::Unverified,
+        freeze: FreezeCompatibility::Unsupported,
+        can_migrate_state: false,
+    }
+}
+
+fn range(x: f32, min: f32, max: f32) -> Result<f32, PrepareError> {
+    if (min..=max).contains(&x) {
+        Ok(x)
+    } else {
+        Err(PrepareError::InvalidParameter)
+    }
+}
+fn count(x: usize, min: usize, max: usize) -> Result<usize, PrepareError> {
+    if (min..=max).contains(&x) {
+        Ok(x)
+    } else {
+        Err(PrepareError::InvalidParameter)
+    }
+}
+fn samples(ms: f32, rate: f32) -> usize {
+    (ms * rate / 1000.0).round().max(1.0) as usize
+}
+fn finite(x: f32) -> f32 {
+    if x.is_finite() && !x.is_subnormal() {
+        x
+    } else {
+        0.0
+    }
+}

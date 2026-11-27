@@ -108,7 +108,7 @@ impl Settings {
         let mut base = self.clone();
         base.mix = previous.mix;
         base.chains = previous.chains.clone();
-        let kind = if &base != previous {
+        let kind = if &base != previous || self.chains.external_changed(&previous.chains) {
             UpdateKind::Graph(Some(self.prepare(spec)?))
         } else if self.chains != previous.chains {
             // Validate the whole candidate before committing any line edit.
@@ -167,6 +167,7 @@ impl Settings {
                 .chains
                 .lines
                 .iter()
+                .chain([&self.chains.pre, &self.chains.post, &self.chains.parallel])
                 .flatten()
                 .any(|&i| i >= self.chains.definitions.len())
         {
@@ -177,12 +178,6 @@ impl Settings {
                 return Err("Invalid chain size or mix".into());
             }
             for slot in &chain.modules {
-                if reverb_effects::HIGH_COST.contains(&slot.effect.id()) {
-                    return Err(
-                        "High-cost FX are still experimental and disabled in the product editor"
-                            .into(),
-                    );
-                }
                 if !(0.0..=1.0).contains(&slot.mix) {
                     return Err("Invalid module mix".into());
                 }
@@ -193,7 +188,17 @@ impl Settings {
                         .map_err(|e| format!("{}: {e:?}", slot.effect.id()))?,
                 );
             }
-            drop(chain.prepare(spec).map_err(|e| format!("Chain: {e:?}"))?);
+        }
+        for index in self.chains.lines.iter().flatten() {
+            if self.chains.definitions[*index]
+                .modules
+                .iter()
+                .any(|m| m.effect.external_only())
+            {
+                return Err(
+                    "Texture and high-cost FX require Pre, Post or Parallel (not Feedback)".into(),
+                );
+            }
         }
         let mut config = preview_config(spec, self.network.lines, self.network.engine)
             .map_err(|e| format!("Network: {e:?}"))?;
@@ -241,6 +246,8 @@ impl Settings {
         self.chains
             .install(spec, wet.network_mut())
             .map_err(|e| format!("FX assignment: {e:?}"))?;
+        wet.install_wet_fx(spec, &self.chains)
+            .map_err(|e| format!("Wet FX: {e:?}"))?;
         Ok(wet)
     }
 }

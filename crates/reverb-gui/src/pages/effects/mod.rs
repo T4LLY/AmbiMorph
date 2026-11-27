@@ -2,6 +2,8 @@
 //! type-specific module panel and the line × chain assignment table.
 mod catalog;
 mod parameters;
+mod routing;
+mod texture_parameters;
 
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
@@ -32,7 +34,11 @@ pub(crate) fn delete_chain(settings: &mut Settings, chain: usize) {
         return;
     }
     settings.chains.definitions.remove(chain);
-    for assignment in &mut settings.chains.lines {
+    for assignment in settings.chains.lines.iter_mut().chain([
+        &mut settings.chains.pre,
+        &mut settings.chains.post,
+        &mut settings.chains.parallel,
+    ]) {
         *assignment = assignment.and_then(|i| match i.cmp(&chain) {
             std::cmp::Ordering::Equal => None,
             std::cmp::Ordering::Greater => Some(i - 1),
@@ -66,6 +72,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         });
     });
     ui.add_space(8.0);
+    theme::card().show(ui, |ui| routing::draw(ui, draft));
     theme::card().show(ui, |ui| assignment_table(ui, draft));
 }
 
@@ -164,6 +171,7 @@ fn chains_panel(
         return;
     }
     ui.add_space(4.0);
+    let feedback_assigned = draft.chains.lines.contains(&Some(*chain));
     let modules = &mut draft.chains.definitions[*chain].modules;
     let mut drop_move = None;
     let mut remove = None;
@@ -261,8 +269,19 @@ fn chains_panel(
                         .color(palette::TEXT_DIM),
                 );
                 for (id, name, _) in items {
-                    if ui.button(*name).clicked()
-                        && let Some(effect) = catalog::insertion(id)
+                    let Some(effect) = catalog::insertion(id) else {
+                        continue;
+                    };
+                    let external = effect.external_only();
+                    let label = if external {
+                        format!("{name} · Wet FX")
+                    } else {
+                        name.to_string()
+                    };
+                    if ui
+                        .add_enabled(!external || !feedback_assigned, egui::Button::new(label))
+                        .on_disabled_hover_text("Unassign this chain from feedback lines first")
+                        .clicked()
                     {
                         modules.push(EffectSlot {
                             effect,
@@ -284,7 +303,7 @@ fn chains_panel(
     }
     theme::note(
         ui,
-        "Pitch Shift / Granular / Reverse / Spectral Shift / Spectral Blur / Harmonic Resonance: disabled pending audio quality and performance verification.",
+        "Texture / high-cost FX: assign to Pre, Post or Parallel below. Experimental; not certified for Feedback.",
     );
 }
 
@@ -349,7 +368,7 @@ fn module_panel(
     }
     theme::note(
         ui,
-        "Sample-based values are stored in samples (not yet sample-rate independent). Edits inside the feedback loop are validated, compensated and applied through a local transition; invalid settings are not applied.",
+        "Feedback FX use gain compensation; Pre/Post/Parallel use uncompensated stereo processing and graph transitions. Block and grain delays are intentional wet-path delays.",
     );
     theme::note(
         ui,
@@ -376,7 +395,13 @@ fn assignment_table(ui: &mut egui::Ui, draft: &mut Settings) {
                     ui.label(format!("D{}", l + 1));
                     ui.radio_value(&mut draft.chains.lines[l], None, "");
                     for c in 0..chains {
-                        ui.radio_value(&mut draft.chains.lines[l], Some(c), "");
+                        let allowed = !draft.chains.definitions[c]
+                            .modules
+                            .iter()
+                            .any(|m| m.effect.external_only());
+                        ui.add_enabled_ui(allowed, |ui| {
+                            ui.radio_value(&mut draft.chains.lines[l], Some(c), "");
+                        });
                     }
                     ui.end_row();
                 }

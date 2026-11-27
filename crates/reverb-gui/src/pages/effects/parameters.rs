@@ -1,6 +1,7 @@
 //! Type-specific module parameter panels. Editing ranges stay inside the
 //! existing preparation checks (design.md §7); musical ranges are not
 //! approved. Invalid combinations are still rejected by validation.
+use super::texture_parameters;
 use crate::theme;
 use crate::widgets::{Field, Knob, Scale};
 use reverb_effects::{Effect, FilterKind};
@@ -227,10 +228,50 @@ pub(crate) fn draw(ui: &mut egui::Ui, effect: &mut Effect, rate: f32) {
                     .show(ui);
             });
         }
-        _ => theme::warning(
-            ui,
-            "High-cost experimental FX are not enabled in the product editor.",
-        ),
+        Effect::Texture(texture) => texture_parameters::draw(ui, texture),
+        Effect::PitchShift { block, ratio } => {
+            texture_parameters::block_size(ui, block, 16);
+            Knob::new("Ratio", ratio, Scale::log(0.25, 4.0)).show(ui);
+        }
+        Effect::Granular {
+            block,
+            grain,
+            ratio,
+        } => {
+            texture_parameters::block_size(ui, block, 16);
+            *grain = (*grain).min(*block);
+            Field::new("Grain", grain, 2..=*block).unit("smp").show(ui);
+            Knob::new("Ratio", ratio, Scale::log(0.25, 4.0)).show(ui);
+        }
+        Effect::Reverse { block } => texture_parameters::block_size(ui, block, 16),
+        Effect::SpectralShift { block, bins } => {
+            texture_parameters::block_size(ui, block, 16);
+            let limit = (*block / 2) as i32;
+            *bins = (*bins).clamp(-limit, limit);
+            Field::new("Shift", bins, -limit..=limit)
+                .unit("bins")
+                .show(ui);
+        }
+        Effect::SpectralBlur { block, radius } => {
+            texture_parameters::block_size(ui, block, 16);
+            *radius = (*radius).min(*block / 2 - 1);
+            Field::new("Radius", radius, 1..=(*block / 2 - 1))
+                .unit("bins")
+                .show(ui);
+        }
+        Effect::HarmonicResonance {
+            block,
+            fundamental,
+            amount,
+        } => {
+            texture_parameters::block_size(ui, block, 16);
+            let min = rate / *block as f32;
+            *fundamental = (*fundamental).clamp(min, rate * 0.49);
+            Knob::new("Fundamental", fundamental, Scale::log(min, rate * 0.49))
+                .unit("Hz")
+                .show(ui);
+            Knob::new("Amount", amount, Scale::linear(0.0, 1.0)).show(ui);
+        }
     }
 }
 

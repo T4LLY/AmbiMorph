@@ -155,15 +155,22 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     });
 }
 
-fn chain_combo(ui: &mut egui::Ui, id: &str, value: &mut Option<usize>, chains: usize) -> bool {
+fn chain_combo(
+    ui: &mut egui::Ui,
+    id: &str,
+    value: &mut Option<usize>,
+    chains: &[reverb_engine::chains::ChainDefinition],
+) -> bool {
     let before = *value;
     egui::ComboBox::from_id_salt(id)
         .width(150.0)
         .selected_text(value.map_or_else(|| "No FX".into(), |c| format!("Chain {}", c + 1)))
         .show_ui(ui, |ui| {
             ui.selectable_value(value, None, "No FX");
-            for c in 0..chains {
-                ui.selectable_value(value, Some(c), format!("Chain {}", c + 1));
+            for (c, chain) in chains.iter().enumerate() {
+                if !chain.modules.iter().any(|m| m.effect.external_only()) {
+                    ui.selectable_value(value, Some(c), format!("Chain {}", c + 1));
+                }
             }
         });
     *value != before
@@ -223,7 +230,7 @@ fn inspector(
         });
         ui.vertical(|ui| {
             caption(ui, "FX assignment");
-            let chains = draft.chains.definitions.len();
+            let chains = &draft.chains.definitions;
             chain_combo(ui, "inspector_chain", &mut draft.chains.lines[line], chains);
         });
     });
@@ -290,7 +297,7 @@ fn inspector_multi(
     ui.vertical(|ui| {
         caption(ui, "Assign FX chain to all selected lines");
         let mut common = draft.chains.lines[lines[0]];
-        let chains = draft.chains.definitions.len();
+        let chains = &draft.chains.definitions;
         if chain_combo(ui, "bulk_chain", &mut common, chains) {
             for &l in lines {
                 draft.chains.lines[l] = common;

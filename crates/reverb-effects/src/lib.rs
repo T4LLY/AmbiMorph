@@ -4,9 +4,11 @@ mod catalog;
 mod effect;
 mod filters;
 mod moving;
+mod texture;
 mod time;
 pub use catalog::Effect;
 pub use filters::FilterKind;
+pub use texture::{TEXTURE_IDS, Texture};
 
 pub const LIGHTWEIGHT: &[&str] = &[
     "allpass",

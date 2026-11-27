@@ -135,6 +135,7 @@ impl ModuleDefinition for Effect {
         let dynamic = FreezeCompatibility::DynamicOnly;
         let make = |s, g, b, d| Ok(instance(s, g, b, d, unsupported));
         match self {
+            Self::Texture(t) => t.prepare(spec),
             Self::AllPass {
                 samples,
                 coefficient,

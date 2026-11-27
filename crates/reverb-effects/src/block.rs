@@ -13,12 +13,12 @@ pub(crate) enum Transform {
 }
 
 #[derive(Clone, Copy, Default)]
-struct Complex {
-    re: f32,
-    im: f32,
+pub(crate) struct Complex {
+    pub(crate) re: f32,
+    pub(crate) im: f32,
 }
 impl Complex {
-    fn scale(self, g: f32) -> Self {
+    pub(crate) fn scale(self, g: f32) -> Self {
         Self {
             re: self.re * g,
             im: self.im * g,
@@ -42,7 +42,7 @@ impl Complex {
             im: self.re * b.im + self.im * b.re,
         }
     }
-    fn conj(self) -> Self {
+    pub(crate) fn conj(self) -> Self {
         Self {
             re: self.re,
             im: -self.im,
@@ -249,7 +249,7 @@ fn interpolate(input: &[f32], p: f32) -> f32 {
     let t = p - i as f32;
     input.get(i).copied().unwrap_or(0.0) * (1.0 - t) + input.get(i + 1).copied().unwrap_or(0.0) * t
 }
-fn fft(values: &mut [Complex], roots: &[Complex], inverse: bool) {
+pub(crate) fn fft(values: &mut [Complex], roots: &[Complex], inverse: bool) {
     let n = values.len();
     let bits = n.trailing_zeros();
     for i in 0..n {

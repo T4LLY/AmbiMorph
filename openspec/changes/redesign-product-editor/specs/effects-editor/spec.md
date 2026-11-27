@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: FXチェーン編集
-Effects SHALL チェーン一覧とパラメーター編集を分離し、チェーンの追加・複製・削除、チェーンMix/Bypass、割当ライン、モジュールのドラッグ＆ドロップ並べ替え、個別Bypass/Mix、複製、削除、検索とカテゴリー付きのFX追加を提供する。既存の軽量FX全種を保持し、高負荷FXは無効と明示する。
+Effects SHALL チェーン一覧とパラメーター編集を分離し、チェーンの追加・複製・削除、チェーンMix/Bypass、割当ライン、モジュールのドラッグ＆ドロップ並べ替え、個別Bypass/Mix、複製、削除、検索とカテゴリー付きのFX追加を提供する。既存の軽量FX全種を保持し、高負荷FX及びTexture FXはPre/Post/Parallelで使用可能とし、帰還への割当は拒否する。
 
 #### Scenario: 並べ替え
 - **WHEN** モジュールカードをドラッグして別の位置に落とす
-- **THEN** チェーン内の順序が変わり、検証後に局所遷移で適用される
+- **THEN** チェーン内の順序が変わり、検証後に帰還は局所遷移、Pre/Post/Parallelは既存Wetグラフ遷移で適用される
 
 #### Scenario: FX検索
 - **WHEN** Add Effectで名前の一部を入力する

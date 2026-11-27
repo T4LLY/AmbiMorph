@@ -31,6 +31,7 @@ try {
     Invoke-Check 'OpenSpec-Hybrid' 'openspec' @('validate','add-hybrid-convolution','--strict')
     Invoke-Check 'OpenSpec' 'openspec' @('validate','add-modular-reverb','--strict')
     Invoke-Check 'OpenSpec-Editor' 'openspec' @('validate','redesign-product-editor','--strict')
+    Invoke-Check 'OpenSpec-Texture' 'openspec' @('validate','enhance-reverb-texture-processing','--strict')
     Write-Host "`n=== Results ==="
     $results.GetEnumerator() | Format-Table -AutoSize
     if (@($results.Values | Where-Object { $_ -ne 0 }).Count -gt 0) { exit 1 }

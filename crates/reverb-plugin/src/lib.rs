@@ -220,7 +220,7 @@ impl Plugin for AmbiMorph {
             .store(engine.network().active_modules() as u32, Relaxed);
         self.telemetry
             .memory
-            .store(engine.network().chain_memory_bytes() as u64, Relaxed);
+            .store(engine.fx_memory_bytes() as u64, Relaxed);
         self.telemetry
             .compensation
             .store(engine.compensation().to_bits(), Relaxed);

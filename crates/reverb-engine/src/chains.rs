@@ -22,6 +22,13 @@ pub struct ChainDefinition {
     pub bypass: bool,
 }
 impl ChainDefinition {
+    pub fn prepare_feedback(&self, spec: PrepareSpec) -> Result<PreparedChain, PrepareError> {
+        if self.modules.iter().any(|m| m.effect.external_only()) {
+            return Err(PrepareError::UnsupportedConfiguration);
+        }
+        self.prepare(spec)
+    }
+
     pub fn prepare(&self, spec: PrepareSpec) -> Result<PreparedChain, PrepareError> {
         if self.modules.len() > MAX_MODULES_PER_CHAIN {
             return Err(PrepareError::InvalidParameter);
@@ -44,8 +51,28 @@ impl ChainDefinition {
 pub struct ChainAssignments {
     pub definitions: Vec<ChainDefinition>,
     pub lines: [Option<usize>; MAX_LINES],
+    #[serde(default)]
+    pub pre: Option<usize>,
+    #[serde(default)]
+    pub post: Option<usize>,
+    #[serde(default)]
+    pub parallel: Option<usize>,
 }
 impl ChainAssignments {
+    pub fn external_changed(&self, previous: &Self) -> bool {
+        [
+            (self.pre, previous.pre),
+            (self.post, previous.post),
+            (self.parallel, previous.parallel),
+        ]
+        .into_iter()
+        .any(|(a, b)| {
+            a != b
+                || a.and_then(|i| self.definitions.get(i))
+                    != b.and_then(|i| previous.definitions.get(i))
+        })
+    }
+
     pub fn prepare_line(
         &self,
         spec: PrepareSpec,
@@ -59,7 +86,7 @@ impl ChainAssignments {
                 .definitions
                 .get(*i)
                 .ok_or(PrepareError::InvalidParameter)?
-                .prepare(spec),
+                .prepare_feedback(spec),
             None => PreparedChain::prepare(spec, &[], 1.0, false),
         }
     }

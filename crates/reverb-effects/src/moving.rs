@@ -100,14 +100,23 @@ impl ModDelay {
         let n = (base + depth).ceil() as usize + 1;
         // Each output is a convex combination of two past inputs. Each input
         // can occur in at most n output windows: Schur bound sqrt(n).
+        let osc = Oscillator::new(hz, rate)?;
+        // For slow monotone read positions, adjacent samples are separated
+        // by at least m > 2/3. At most three tent weights overlap one input;
+        // their sum is at most 3 - 2*m. Row sum is one (Schur test).
+        // Include a conservative floating-point margin for phase/delay rounding.
+        let drift = depth * (std::f32::consts::TAU * hz.abs() / rate + 2e-6)
+            + (base + depth) * 4.0 * f32::EPSILON;
         let bound = if depth == 0.0 || hz == 0.0 {
             1.0 + 1e-6
+        } else if drift < 0.3 {
+            (1.0 + 2.0 * drift).sqrt() * (1.0 + 1e-5)
         } else {
             (n as f32).sqrt() * (1.0 + 1e-6)
         };
         Ok(Self {
             ring: Ring::new(n),
-            osc: Oscillator::new(hz, rate)?,
+            osc,
             base,
             depth,
             bound,

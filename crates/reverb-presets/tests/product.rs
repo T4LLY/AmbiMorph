@@ -75,3 +75,31 @@ fn history_undo_redo_and_ab_preserve_values() {
     assert_eq!(history.swap_ab(&a, spec()).unwrap(), None);
     assert_eq!(history.swap_ab(&b, spec()).unwrap(), Some(a));
 }
+
+#[test]
+fn texture_candidates_route_effects_outside_feedback() {
+    for index in 15..AUDITION_NAMES.len() {
+        let settings = audition(index).unwrap();
+        assert!(settings.chains.pre.is_some());
+        assert!(settings.chains.post.is_some());
+        assert!(settings.chains.lines.iter().all(Option::is_none));
+        for assignment in [
+            settings.chains.pre,
+            settings.chains.post,
+            settings.chains.parallel,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let chain = &settings.chains.definitions[assignment];
+            assert!(!chain.bypass && chain.mix > 0.0);
+            assert!(
+                chain
+                    .modules
+                    .iter()
+                    .all(|slot| !slot.bypass && slot.mix > 0.0 && slot.effect.external_only())
+            );
+        }
+    }
+    assert!(audition(AUDITION_NAMES.len()).is_none());
+}

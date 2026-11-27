@@ -2,6 +2,7 @@
 mod factory;
 mod scoped;
 mod settings;
+mod texture_candidates;
 pub use factory::{AUDITION_NAMES, audition};
 pub use scoped::{History, Preset, Scope};
 pub use settings::{NetworkSettings, Reflections, Settings};

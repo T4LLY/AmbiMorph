@@ -1,6 +1,7 @@
 //! Effects: chain list, module cards with drag-and-drop ordering, a
 //! type-specific module panel and the line × chain assignment table.
 mod catalog;
+mod macro_shape;
 mod macros;
 mod parameters;
 mod routing;

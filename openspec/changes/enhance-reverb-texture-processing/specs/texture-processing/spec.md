@@ -55,3 +55,21 @@ Effects画面 SHALL 選択中のチェーンに対してCloud、Bloom、Motion�
 #### Scenario: 対象なし
 - **WHEN** 対象グループに有効スロットが存在しない
 - **THEN** ノブを無効化し、新しいスロットを自動作成しない
+
+### Requirement: Texture MacroのShape操作
+Effects画面 SHALL 既存グループMixとは別に8グループの複数パラメーターShape操作を提供する。
+
+#### Scenario: Shapeの編集
+- **WHEN** ユーザーが選択チェーンのShapeを変更する
+- **THEN** 対象の有効な既存Textureスロットの対応する複数パラメーターを有効範囲内で更新し、Mix、Bypass、割当、他のスロットを保持する
+
+#### Scenario: 表示と永続化
+- **WHEN** Shapeを表示し又はプリセットを復元する
+- **THEN** 現在のDSPパラメーターから表示値を算出し、操作なしでパラメーターを変更しない
+
+### Requirement: Texture試聴候補
+Preset Browser SHALL 既存候補を保持したまま7つのTexture試聴候補を提供する。候補は製品品質が保証されたFactory Presetとして扱わない。
+
+#### Scenario: 試聴
+- **WHEN** ユーザーがTexture候補を試聴する
+- **THEN** 既存Full presetの検証・適用・復元経路を使い、Texture FXを外部Wet経路にのみ配置する

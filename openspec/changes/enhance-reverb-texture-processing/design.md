@@ -17,3 +17,8 @@ Cloud Diffuser: 複数AllPass、Bloom: 符号付きraised-sine疎FIR、Organic: 
 外部FXにステレオ準備契約を追加する。従来のモノラルFXは独立2インスタンス、Spatial Driftは低速の直交回転、Cross Diffusionは4段の左右非対称AllPassと直交交差行列、補助Dual Tankは独立した4ラインFDN二基の並列合成とする。補助TankはメインFDNのFreeze、ライン割当や測定状態とは独立する。補助Tankのメモリ表示は主遅延バッファーとインライン状態に基づく概算。全て外部FX専用。
 Temporal Stretch (Texture)は有界リングバッファーと位相をずらしたHann窓付き遅延ボイスによる局所的な時間拡散（1～4倍の時間幅係数）であり、全体の再生時間やテンポを変える処理ではない。試験範囲はUI・prepareで一致させる。
 Texture Macroは選択チェーンの既存の有効スロットを対象とし、各グループの平均Mixを表示し、ユーザー操作時のみ対象Mixを同じ値に設定する。スロットを追加・有効化しない。独立した永続化フィールドを追加せず、既存の履歴・保存・自動適用を使用する。
+
+## Texture Shape and audition candidates (v0.1.9)
+既存のグループMixとは別にShapeを追加する。対象は選択チェーン内の有効な既存Textureスロットのみ。各対象パラメーターをprepareと同じ範囲で0～1へ正規化し、その平均を表示する。操作時のみ対象を同じ正規化値へ設定し、整数は四捨五入、Dark Velvet/Soft BodyのColorは逆方向にする。各FXの二つのパラメーターを連動させ、FFTサイズ、ボイス数、段数、Mix、Bypass、割当は保持する。独立した永続化フィールドや音声スレッド上の更新を追加しない。試作マッピングであり、音響的な最適値は試聴で調整する。
+既存15候補の名称・順序・内容を維持し、7つのTexture試聴候補を追加する。Full candidateとして既存試聴・復元・保存機能を使う。Pre/Postを割り当て、一部は低いParallelリターンを追加する。帰還へは割り当てない。初期設定や既存プリセットは変更しない。Lingering MistはFreezeを意味しない。
+メインFDNのDual Tank化、全体時間伸縮、残りの特殊FX、実測は引き続き後続とする。

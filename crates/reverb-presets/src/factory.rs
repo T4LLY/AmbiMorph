@@ -2,7 +2,7 @@ use crate::Settings;
 use reverb_core::decay::{DecayPoint, Shape};
 use reverb_parameters::DiffusionEngine;
 
-pub const AUDITION_NAMES: [&str; 15] = [
+pub const AUDITION_NAMES: [&str; 22] = [
     "Smooth Space",
     "Ethnic Warm",
     "Wooden Temple",
@@ -18,10 +18,20 @@ pub const AUDITION_NAMES: [&str; 15] = [
     "Dark Chamber",
     "Crystal Air",
     "Abstract Space",
+    "Soft Cloud",
+    "Organic Fog",
+    "Deep Bloom",
+    "Liquid Space (Texture)",
+    "Lingering Mist",
+    "Velvet Abyss",
+    "Dream Halo",
 ];
 
 /// Trial sound-design proposals only. These are not factory-quality presets.
 pub fn audition(index: usize) -> Option<Settings> {
+    if index >= 15 {
+        return crate::texture_candidates::audition(index - 15);
+    }
     let (decay, mix, size, engine, high_ratio) = *[
         (3.0, 30.0, 1.0, DiffusionEngine::AllPass, 0.8),
         (2.5, 25.0, 0.8, DiffusionEngine::Matrix, 0.5),

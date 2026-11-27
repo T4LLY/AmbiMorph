@@ -1,4 +1,5 @@
-//! Phase 6 candidate IR-only routing. FDN integration belongs to Phase 8.
+//! Prepared IR routing and candidate Phase 8 wet integration.
+pub mod preview;
 pub mod render;
 mod slot;
 use reverb_convolution::{Convolver, Frame, Matrix, PrepareError, PrepareLimits};
@@ -68,6 +69,18 @@ impl DualIr {
             a: IrSlot::new(max_live_bytes_per_slot),
             b: IrSlot::new(max_live_bytes_per_slot),
         }
+    }
+    pub fn from_slots(route: IrRoute, a: IrSlot, b: IrSlot) -> Self {
+        Self { route, a, b }
+    }
+    pub fn reset(&mut self) {
+        self.a.reset();
+        self.b.reset();
+    }
+    pub fn buffer_bytes(&self) -> usize {
+        self.a
+            .live_buffer_bytes()
+            .saturating_add(self.b.live_buffer_bytes())
     }
     pub fn a_mut(&mut self) -> &mut IrSlot {
         &mut self.a

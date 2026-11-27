@@ -136,6 +136,24 @@ impl Convolver {
             padding,
         })
     }
+    /// Clear history but keep all plans, spectra and allocations intact.
+    pub fn reset(&mut self) {
+        self.input.fill([0.0; 2]);
+        self.pos = 0;
+        self.pending = 0;
+        for stage in &mut self.stages {
+            stage.input.fill([0.0; 2]);
+            stage.pos = 0;
+            for history in &mut stage.tail.history {
+                history.fill(Complex::default());
+            }
+            stage.tail.work.fill(Complex::default());
+            stage.tail.output.fill([0.0; 2]);
+            stage.tail.overlap.fill([0.0; 2]);
+            stage.tail.write = 0;
+        }
+    }
+
     pub fn latency_samples(&self) -> usize {
         0
     }

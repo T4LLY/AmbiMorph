@@ -36,6 +36,11 @@ impl SlotState {
             _ => 0,
         }
     }
+    fn reset(&mut self) {
+        if let Mode::Convolution(dsp) = &mut self.mode {
+            dsp.reset();
+        }
+    }
     fn has_pending(&self) -> bool {
         matches!(&self.mode, Mode::Convolution(dsp) if dsp.has_pending())
     }
@@ -78,6 +83,24 @@ impl IrSlot {
             fade_left: 0,
             max_live_bytes,
         }
+    }
+    /// Install an initial state on the control side before streaming.
+    pub fn with_initial(state: SlotState, max_live_bytes: usize) -> Option<Self> {
+        if state.buffer_bytes() > max_live_bytes {
+            return None;
+        }
+        let mut slot = Self::new(max_live_bytes);
+        slot.active = Some(Box::new(state));
+        Some(slot)
+    }
+    pub fn reset(&mut self) {
+        if let Some(state) = &mut self.active {
+            state.reset();
+        }
+        if let Some(state) = &mut self.previous {
+            state.reset();
+        }
+        self.fade_left = 0;
     }
     pub fn live_buffer_bytes(&self) -> usize {
         self.active

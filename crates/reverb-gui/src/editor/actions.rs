@@ -1,5 +1,7 @@
 //! Requests the editor returns to the host wrapper each frame.
+use reverb_hybrid::preview::PreviewConfig;
 use reverb_presets::Settings;
+use std::sync::Arc;
 
 /// Host-owned parameters the editor may operate through the host.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +23,8 @@ pub enum HostRequest {
 pub struct Actions {
     /// Validated graph settings to write to the host state.
     pub settings: Option<Settings>,
+    /// None: no request; Some(None): return to FDN; Some(Some): audition.
+    pub hybrid: Option<Option<Arc<PreviewConfig>>>,
     pub freeze: u32,
     pub measure: bool,
     pub host: Vec<HostRequest>,

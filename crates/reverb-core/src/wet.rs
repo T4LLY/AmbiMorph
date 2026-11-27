@@ -167,6 +167,13 @@ impl WetPath {
     }
 
     pub fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+        let x = self.prepare_input(x);
+        let wet = self.process_algorithmic(x);
+        self.finish_output(wet)
+    }
+
+    /// Shared input gain, EQ and intentional predelay.
+    pub fn prepare_input(&mut self, x: [f32; 2]) -> [f32; 2] {
         let mut x = x.map(|v| {
             if v.is_finite() {
                 v * self.input_gain
@@ -179,6 +186,11 @@ impl WetPath {
         if let Some(d) = &mut self.predelay {
             x = [d[0].tick(x[0]), d[1].tick(x[1])];
         }
+        x
+    }
+
+    /// Algorithmic branch only, without common input or output processing.
+    pub fn process_algorithmic(&mut self, x: [f32; 2]) -> [f32; 2] {
         let early = self.reflections.tick(x);
         let send = self.reflections.late_send;
         let excitation = self
@@ -190,10 +202,13 @@ impl WetPath {
             let b = secondary.process(excitation);
             late = std::array::from_fn(|i| late[i] * (1.0 - *balance) + b[i] * *balance);
         }
-        let wet = self.network.widen([
+        self.network.widen([
             early[0] * self.early_gain + late[0] * self.late_gain,
             early[1] * self.early_gain + late[1] * self.late_gain,
-        ]);
+        ])
+    }
+
+    pub fn finish_output(&mut self, wet: [f32; 2]) -> [f32; 2] {
         self.output_eq
             .process(wet)
             .map(|v| if v.is_finite() { v } else { 0.0 })

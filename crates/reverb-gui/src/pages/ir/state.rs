@@ -188,6 +188,14 @@ impl Default for IrPage {
 }
 
 impl IrPage {
+    /// A completed, up-to-date edited asset; never use a stale preview.
+    pub(crate) fn hybrid_asset(&self, index: usize) -> Option<Arc<IrAsset>> {
+        let slot = self.slots.get(index)?;
+        if slot.job.is_some() || slot.needs_render() {
+            return None;
+        }
+        slot.result.clone()
+    }
     pub(crate) fn busy(&self) -> bool {
         // Pending recipe renders are started by the host's periodic repaint.
         self.slots.iter().any(|s| s.job.is_some())

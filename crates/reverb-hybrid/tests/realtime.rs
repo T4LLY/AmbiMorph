@@ -71,3 +71,57 @@ fn fft_processing_and_slot_retirement_do_not_allocate_or_free() {
     assert!(tx.reclaim().is_some());
     assert_eq!(slot.live_buffer_bytes(), 0);
 }
+
+#[test]
+fn hybrid_graph_transition_and_reset_do_not_allocate_or_free() {
+    use reverb_core::audio::{BusLayout, PrepareSpec};
+    use reverb_engine::{Reverb, handoff::ownership_channel};
+    use reverb_hybrid::IrRoute;
+    use reverb_hybrid::preview::{OuterRoute, PrepareLimits, PreviewConfig, PreviewSlot};
+    use reverb_ir::{IrAsset, Mapping, ResampleGain};
+    use reverb_presets::Settings;
+    use std::sync::Arc;
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let settings = Settings::default();
+    let mut dsp = Reverb::from_prepared(spec, settings.prepare(spec).unwrap(), 100.0).unwrap();
+    let mut wet = settings.prepare(spec).unwrap();
+    let c = PreviewConfig {
+        route: OuterRoute::Parallel,
+        ir_route: IrRoute::AOnly,
+        slots: [
+            Some(PreviewSlot {
+                asset: Arc::new(
+                    IrAsset::from_channels(48_000, vec![vec![0.001; 4096]], 4096).unwrap(),
+                ),
+                mapping: Mapping::MonoToStereo { left: 0, right: 0 },
+                gain: 1.0,
+            }),
+            None,
+        ],
+        partitions: vec![16, 64, 256],
+        resample_radius: 8,
+        resample_gain: ResampleGain::Waveform,
+        limits: PrepareLimits {
+            max_ir_frames: 4096,
+            max_buffer_bytes: 4 * 1024 * 1024,
+        },
+        max_work: 100_000,
+        fdn_gain: 0.5,
+        ir_gain: 0.5,
+    };
+    c.install(spec, &mut wet).unwrap();
+    let (mut control, mut audio) = ownership_channel();
+    control.submit_latest(wet);
+    OPERATIONS.with(|counter| counter.set(0));
+    TRACKING.with(|flag| flag.set(true));
+    assert!(dsp.service_graph(&mut audio, 128));
+    for _ in 0..512 {
+        black_box(dsp.process_frame(0.25, -0.25));
+    }
+    assert!(!dsp.service_graph(&mut audio, 128));
+    dsp.reset();
+    assert_eq!(dsp.process_frame(0.0, 0.0), [0.0; 2]);
+    TRACKING.with(|flag| flag.set(false));
+    assert_eq!(OPERATIONS.with(Cell::get), 0);
+    assert!(control.reclaim().is_some());
+}

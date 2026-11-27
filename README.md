@@ -1,6 +1,6 @@
 # AmbiMorph
 
-Lightweight semi-modular algorithmic reverb. Current development version: 0.1.11.
+Lightweight semi-modular algorithmic reverb. Current development version: 0.1.12.
 
 Phase 4 connected the editor to the prepared DSP. The product editor redesign
 (`openspec/changes/redesign-product-editor/`) replaces the Apply button: Mix is
@@ -55,8 +55,8 @@ remaining approval/validation gates.
 
 ## Phase 6: offline convolution candidate
 
-The new IR/convolution/hybrid crates are not connected to VST3 yet. The existing
-algorithmic plugin continues to use the original DSP. See
+The IR/convolution/hybrid crates originally provided the offline candidate.
+The algorithmic plugin still uses the original DSP by default. See
 `openspec/changes/add-hybrid-convolution/phase-6-status.md` for pending approvals.
 
 ```powershell
@@ -66,4 +66,17 @@ cargo run --locked --release -p reverb-convolution --example partition_bench
 
 Phase 7 adds experimental offline IR processing; its preview now lives in the IR tab.
 See `openspec/changes/add-hybrid-convolution/phase-7-status.md` for explicit
-limits, JSON examples and outstanding work. Preview does not affect DAW audio.
+limits, JSON examples and outstanding work. IR editing alone does not affect DAW audio.
+
+## Phase 8: session-only live hybrid audition
+
+Load or generate IR A/B in the IR page and wait for editing to finish. In Hybrid,
+select an outer route and A/B route, choose the explicit mappings and gains,
+enter FFT partition sizes, SRC radius and policy, and buffer/frame/work limits.
+Click Apply live audition while the plugin is active. Return to FDN only to
+remove the trial. The hints in the controls are examples, not defaults.
+
+IR snapshots are not persisted to DAW sessions or presets. The existing graph
+transition fades out old tails, and Freeze is unavailable during hybrid audition.
+ER/Tail and final asset storage, transitions, PDC/CPU qualification and limits
+remain subject to approval. See `openspec/changes/add-hybrid-convolution/phase-8-status.md`.

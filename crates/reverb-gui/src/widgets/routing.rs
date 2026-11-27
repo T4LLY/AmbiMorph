@@ -1,5 +1,5 @@
 //! Schematic wet-path diagrams of the routes defined by `hybrid-routing`.
-//! Display only: common Dry, delay compensation and gains are omitted.
+//! Schematic only: common Dry, delay compensation and gains are omitted.
 use crate::theme::palette;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 
@@ -35,7 +35,7 @@ impl Route {
     }
     pub fn structure(self) -> &'static str {
         match self {
-            Self::FdnOnly => "Algorithmic FDN alone (current audio path)",
+            Self::FdnOnly => "Algorithmic FDN alone",
             Self::IrOnly => "Convolution alone",
             Self::Parallel => "FDN and IR generated independently, mixed in the wet path",
             Self::IrThenFdn => "IR wet output feeds the FDN (serial A)",
@@ -43,12 +43,12 @@ impl Route {
             Self::ErTail => "Early IR and late FDN share the response",
         }
     }
-    /// Freeze status per route; only the existing FDN path is integrated.
+    /// Freeze policy for the session audition candidate.
     pub fn freeze(self) -> &'static str {
         match self {
             Self::FdnOnly => "Existing Static / Dynamic Freeze",
-            Self::IrOnly => "Not integrated: a finite IR is never presented as infinite hold",
-            _ => "Not integrated: per-route input and hold policy pending approval",
+            Self::IrOnly => "Freeze unavailable: IR is finite",
+            _ => "Freeze unavailable for hybrid audition; final policy pending approval",
         }
     }
 }

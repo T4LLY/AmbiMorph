@@ -1,5 +1,5 @@
-//! IR: offline preview editor (design.md §8). Not connected to the live
-//! wet path, the host state or presets.
+//! IR: offline preview editor. Completed assets can be explicitly auditioned
+//! in Hybrid; the editor does not persist the preview asset.
 mod generate;
 mod recipe;
 mod state;
@@ -43,8 +43,10 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         ui.horizontal_wrapped(|ui| {
             theme::heading(ui, "Impulse Response  /  Offline preview");
             ui.label(
-                RichText::new("● PREVIEW ONLY — not connected to audio, host state or presets")
-                    .color(palette::WARNING),
+                RichText::new(
+                    "● EDIT PREVIEW — use Hybrid to audition; not saved in host state or presets",
+                )
+                .color(palette::WARNING),
             );
         });
         ui.horizontal_wrapped(|ui| {

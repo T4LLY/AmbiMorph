@@ -105,6 +105,7 @@ impl NiceEguiApp for ProductEditor {
             compensation: f32::from_bits(self.telemetry.compensation.load(Relaxed)),
             fault: self.telemetry.fault.load(Relaxed),
             pending: self.telemetry.graph_pending.load(Relaxed),
+            hybrid_active: self.telemetry.hybrid_active.load(Relaxed),
             freeze_request: self.telemetry.freeze_request.load(Relaxed),
             freeze_status: self.telemetry.freeze_status.load(Relaxed),
             measure: self.telemetry.measure.load(Relaxed),
@@ -116,6 +117,13 @@ impl NiceEguiApp for ProductEditor {
             self.params.graph.set_message(
                 "Host settings changed during the edit; the edit was not applied.".into(),
             );
+        }
+        if let Some(request) = actions.hybrid {
+            *self
+                .telemetry
+                .hybrid_request
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = request;
         }
         self.forward(&actions.host);
         if actions.freeze != snapshot.freeze_request {

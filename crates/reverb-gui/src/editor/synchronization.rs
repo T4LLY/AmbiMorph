@@ -296,6 +296,7 @@ mod tests {
     fn actions() -> Actions {
         Actions {
             settings: None,
+            hybrid: None,
             freeze: 0,
             measure: false,
             host: Vec::new(),

@@ -3,14 +3,24 @@
 use crate::chains::ChainAssignments;
 use crate::wet_fx::WetFx;
 use reverb_core::audio::{BusLayout, PrepareSpec};
-use reverb_core::freeze::{FreezeError, FreezeSettings};
+use reverb_core::freeze::{FreezeError, FreezeMode, FreezeSettings};
 use reverb_core::network::Network;
 use reverb_core::wet::{WetConfig, WetError, WetPath};
+
+/// Optional prepared outer wet router. Implementations must not allocate,
+/// deallocate, lock or perform I/O in process/reset; no dependency on FFT here.
+/// Only zero-extra-latency processors are supported by this integration.
+pub trait WetRouter: std::fmt::Debug + Send {
+    fn process(&mut self, path: &mut WetPath, input: [f32; 2]) -> [f32; 2];
+    fn reset(&mut self);
+    fn buffer_bytes(&self) -> usize;
+}
 
 #[derive(Debug)]
 pub struct PreparedWet {
     path: WetPath,
     fx: WetFx,
+    router: Option<Box<dyn WetRouter>>,
     rate: f32,
     layout: BusLayout,
 }
@@ -20,6 +30,7 @@ impl PreparedWet {
         Ok(Box::new(Self {
             path: WetPath::prepare(spec, config)?,
             fx: WetFx::default(),
+            router: None,
             rate: spec.sample_rate(),
             layout: spec.layout(),
         }))
@@ -32,14 +43,28 @@ impl PreparedWet {
         self.fx = WetFx::prepare(spec, chains)?;
         Ok(())
     }
+    /// Control-side only; the installed router travels with the wet graph.
+    pub fn install_router(&mut self, router: Box<dyn WetRouter>) {
+        self.router = Some(router);
+    }
     fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
         let pre = self.fx.pre(x);
-        let wet = self.path.process(pre);
+        let wet = if let Some(router) = &mut self.router {
+            let input = self.path.prepare_input(pre);
+            let wet = router.process(&mut self.path, input);
+            self.path
+                .finish_output(wet.map(|v| if v.is_finite() { v } else { 0.0 }))
+        } else {
+            self.path.process(pre)
+        };
         self.fx.finish(x, wet)
     }
     fn reset(&mut self) {
         self.path.reset();
         self.fx.reset();
+        if let Some(router) = &mut self.router {
+            router.reset();
+        }
     }
     pub(crate) fn matches_spec(&self, spec: PrepareSpec) -> bool {
         self.rate == spec.sample_rate() && self.layout == spec.layout()
@@ -57,7 +82,9 @@ impl PreparedWet {
         self.path.secondary_network_mut()
     }
     fn memory_bytes(&self) -> usize {
-        self.fx.memory_bytes() + self.path.chain_memory_bytes()
+        self.fx.memory_bytes()
+            + self.path.chain_memory_bytes()
+            + self.router.as_ref().map_or(0, |r| r.buffer_bytes())
     }
 }
 
@@ -109,6 +136,9 @@ impl WetTransition {
         if self.remaining != 0 {
             return Err(FreezeError::TransitionBusy);
         }
+        if self.active.router.is_some() && settings.mode != FreezeMode::Off {
+            return Err(FreezeError::UnsupportedNetwork);
+        }
         self.pristine = false;
         self.active.path.set_freeze(settings)
     }
@@ -154,6 +184,7 @@ impl WetTransition {
         if self.remaining == 0 {
             if self.pristine
                 && x == [0.0; 2]
+                && self.active.router.is_none()
                 && self.active.fx.is_empty()
                 && self.active.path.active_modules() == 0
                 && !self.active.path.freeze_active()
@@ -166,13 +197,15 @@ impl WetTransition {
         }
         let t = 1.0 - self.remaining as f32 / self.total as f32;
         self.remaining -= 1;
-        // Old graph receives progressively less excitation while its existing
-        // tail decays. Transition length is explicitly chosen by the caller.
-        let a = self
-            .old
-            .as_mut()
-            .expect("transition invariant")
-            .process(x.map(|v| v * (1.0 - t)));
+        // Preserve the original FDN-only policy. Hybrid replacement sends
+        // new excitation only to the new graph; the old tail fades out.
+        let old = self.old.as_mut().expect("transition invariant");
+        let old_input = if old.router.is_some() || self.active.router.is_some() {
+            [0.0; 2]
+        } else {
+            x.map(|v| v * (1.0 - t))
+        };
+        let a = old.process(old_input);
         let b = self.active.process(x);
         std::array::from_fn(|i| a[i] * (1.0 - t) + b[i] * t)
     }

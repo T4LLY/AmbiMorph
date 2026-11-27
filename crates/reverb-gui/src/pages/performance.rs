@@ -54,7 +54,7 @@ pub(crate) fn draw(
                 ui.label("Active FX modules");
                 ui.label(snapshot.modules.to_string());
                 ui.end_row();
-                ui.label("Chain memory");
+                ui.label("Chain + IR buffer memory");
                 ui.label(format!("{:.1} KiB", snapshot.chain_bytes as f64 / 1024.0));
                 ui.end_row();
                 ui.label("Static compensation");

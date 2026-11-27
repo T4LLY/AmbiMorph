@@ -64,6 +64,7 @@ fn frame(
         compensation: 1.0,
         fault: false,
         pending: false,
+        hybrid_active: false,
         freeze_request: host.freeze,
         freeze_status: 0,
         measure: host.measure,
@@ -149,6 +150,7 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
     let current = host.settings.clone();
     let mut actions = Actions {
         settings: None,
+        hybrid: None,
         freeze: 0,
         measure: false,
         host: Vec::new(),
@@ -173,6 +175,7 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
         compensation: 1.0,
         fault: false,
         pending: false,
+        hybrid_active: false,
         freeze_request: 0,
         freeze_status: 0,
         measure: false,
@@ -186,6 +189,7 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
 fn host_requests_are_complete_gestures() {
     let mut actions = Actions {
         settings: None,
+        hybrid: None,
         freeze: 0,
         measure: false,
         host: Vec::new(),

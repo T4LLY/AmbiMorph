@@ -110,6 +110,12 @@ impl Plugin for AmbiMorph {
         self.telemetry.freeze_request.store(0, Relaxed);
         self.telemetry.freeze_status.store(0, Relaxed);
         self.telemetry.graph_pending.store(false, Relaxed);
+        self.telemetry.hybrid_active.store(false, Relaxed);
+        *self
+            .telemetry
+            .hybrid_request
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
         self.telemetry.reset_load();
         let Ok(runtime) =
             Runtime::start(spec, self.params.clone(), self.telemetry.clone(), settings)
@@ -144,6 +150,12 @@ impl Plugin for AmbiMorph {
         self.live_edit = LiveEdit::default();
         self.engine = None;
         self.telemetry.rate.store(0, Relaxed);
+        self.telemetry.hybrid_active.store(false, Relaxed);
+        *self
+            .telemetry
+            .hybrid_request
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     fn process(

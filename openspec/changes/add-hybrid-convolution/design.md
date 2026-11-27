@@ -15,6 +15,8 @@ reverb-plugin / reverb-gui
 ```
 既存8クレートは維持し、3クレート追加案（計11）とする。`reverb-parameters` はホスト非依存の安定ID/設定型、`reverb-presets` は状態形式を管理。共通DSPモジュールを再利用してよいが、既存coreが新クレートへ逆依存する設計は禁止。IR生成用の既存DSP実行は外側の調停層か一方向の依存で解決する。コンボリューション実行は準備済みのデータのみを受け取る。`reverb-ir` のファイルI/OやFFT準備を音声コールバックへ持ち込まない。GUIやVST3 APIをDSPに伝播させない。既存DSP-onlyビルドを維持し、新規クレートの依存・ライセンス・Cargo.lock・CIを検証する。600 LOC超は責務集中を点検し必要な分離を先行する。
 
+v0.1.14試聴候補: 保存設定を `reverb-presets` に一元化するため、同クレートから `reverb-hybrid` への一方向依存を追加する。IRレンダリングは汎用の制御側 `AlgorithmicSettings` 契約とし、Hybridを除いたFDNを用いる。既存core/engineへのFFT逆依存は追加しない。製品方式の承認は§9に残す。
+
 ## 3. 畳み込み
 固定線形IRでは y_o[n] = sum_i sum_k h_(o,i)[k] x_i[n-k]。True Stereoは h_LL, h_LR, h_RL, h_RR の4経路（添字は出力,入力）を独立に保持し、各出力を加算する。2ch IRを4ch測定と見なさない。Mono-to-Stereoは2伝達を明示する。
 

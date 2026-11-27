@@ -9,4 +9,8 @@ reverb-convolution.workspace = true
 reverb-ir.workspace = true
 reverb-engine.workspace = true
 reverb-core.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
 reverb-presets.workspace = true
+serde_json.workspace = true

@@ -16,12 +16,43 @@ pub enum IrError {
     Io,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+#[serde(try_from = "StoredAsset")]
 pub struct IrAsset {
     rate: u32,
     channels: Vec<Vec<f32>>,
     content_id: u64,
 }
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StoredAsset {
+    rate: u32,
+    channels: Vec<Vec<f32>>,
+    content_id: u64,
+}
+
+impl TryFrom<StoredAsset> for IrAsset {
+    type Error = String;
+
+    fn try_from(raw: StoredAsset) -> Result<Self, Self::Error> {
+        let asset = Self::from_channels(raw.rate, raw.channels, usize::MAX)
+            .map_err(|error| format!("Invalid stored IR: {error:?}"))?;
+        if asset.content_id != raw.content_id {
+            return Err("Stored IR content ID mismatch".into());
+        }
+        Ok(asset)
+    }
+}
+
+impl PartialEq for IrAsset {
+    fn eq(&self, other: &Self) -> bool {
+        std::ptr::eq(self, other)
+            || (self.content_id == other.content_id
+                && self.rate == other.rate
+                && self.channels == other.channels)
+    }
+}
+
 impl IrAsset {
     pub fn from_channels(
         rate: u32,
@@ -94,7 +125,7 @@ impl IrAsset {
 
 /// Explicit source channel indices. Duplicating mono is an explicit choice.
 /// True stereo requires a four-channel source and a permutation of all four.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Mapping {
     MonoToStereo {
         left: usize,

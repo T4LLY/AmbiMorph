@@ -106,7 +106,6 @@ impl EditorModel {
         let pointer_down = ui.input(|i| i.pointer.any_down());
         let mut actions = Actions {
             settings: None,
-            hybrid: None,
             freeze: snapshot.freeze_request,
             measure: snapshot.measure,
             host: Vec::new(),
@@ -191,7 +190,7 @@ impl EditorModel {
             Page::Effects => pages::effects::draw(ui, self, snapshot),
             Page::Modulation => pages::modulation::draw(ui, self),
             Page::Ir => pages::ir::draw(ui, self, snapshot, now),
-            Page::Hybrid => pages::hybrid::draw(ui, self, snapshot, actions),
+            Page::Hybrid => pages::hybrid::draw(ui, self, snapshot),
             Page::Presets => pages::presets::draw(ui, self, snapshot, now, actions),
             Page::Performance => pages::performance::draw(ui, self, snapshot, actions),
             Page::Settings => pages::settings::draw(ui, self, snapshot),

@@ -196,6 +196,49 @@ impl IrPage {
         }
         slot.result.clone()
     }
+    pub(crate) fn hybrid_source(
+        &self,
+        index: usize,
+    ) -> Option<reverb_hybrid::asset_state::EditSource> {
+        let slot = self.slots.get(index)?;
+        if slot.job.is_some() || slot.needs_render() || slot.rendered.is_empty() {
+            return None;
+        }
+        let original = slot.original.clone()?;
+        Some(reverb_hybrid::asset_state::EditSource {
+            recipe: EditRecipe {
+                version: ALGORITHM_VERSION,
+                original_id: original.content_id(),
+                edits: slot.rendered.clone(),
+            },
+            original,
+        })
+    }
+
+    /// Explicitly replace the editor's A/B drafts from a saved graph snapshot.
+    pub(crate) fn restore_hybrid(&mut self, config: &reverb_hybrid::preview::PreviewConfig) {
+        for (dst, saved) in self.slots[..2].iter_mut().zip(&config.slots) {
+            if let Some(saved) = saved {
+                let (original, edits) = saved.source.as_ref().map_or_else(
+                    || (saved.asset.clone(), Vec::new()),
+                    |source| (source.original.clone(), source.recipe.edits.clone()),
+                );
+                *dst = Slot {
+                    source: "Restored hybrid snapshot".into(),
+                    original: Some(original),
+                    result: Some(saved.asset.clone()),
+                    rendered: edits.clone(),
+                    edits,
+                    ..Slot::default()
+                };
+            } else {
+                *dst = Slot::default();
+            }
+        }
+        self.view = View::default();
+        self.cache = Cache::default();
+    }
+
     pub(crate) fn busy(&self) -> bool {
         // Pending recipe renders are started by the host's periodic repaint.
         self.slots.iter().any(|s| s.job.is_some())

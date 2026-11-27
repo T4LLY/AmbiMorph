@@ -1703,7 +1703,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-benchmarks"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "reverb-core",
  "reverb-engine",
@@ -1712,11 +1712,14 @@ dependencies = [
 
 [[package]]
 name = "reverb-convolution"
-version = "0.1.12"
+version = "0.1.14"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "reverb-core"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "reverb-parameters",
  "serde",
@@ -1724,7 +1727,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-effects"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "reverb-core",
  "reverb-parameters",
@@ -1733,7 +1736,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-engine"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "reverb-core",
  "reverb-effects",
@@ -1743,7 +1746,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-gui"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "egui",
  "reverb-core",
@@ -1760,18 +1763,20 @@ dependencies = [
 
 [[package]]
 name = "reverb-hybrid"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "reverb-convolution",
  "reverb-core",
  "reverb-engine",
  "reverb-ir",
  "reverb-presets",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "reverb-ir"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "serde",
  "serde_json",
@@ -1779,14 +1784,14 @@ dependencies = [
 
 [[package]]
 name = "reverb-parameters"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "reverb-plugin"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "egui",
  "nice-plug",
@@ -1801,11 +1806,12 @@ dependencies = [
 
 [[package]]
 name = "reverb-presets"
-version = "0.1.12"
+version = "0.1.14"
 dependencies = [
  "reverb-core",
  "reverb-effects",
  "reverb-engine",
+ "reverb-hybrid",
  "reverb-parameters",
  "serde",
  "serde_json",

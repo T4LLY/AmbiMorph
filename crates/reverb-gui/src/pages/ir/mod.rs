@@ -43,10 +43,8 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         ui.horizontal_wrapped(|ui| {
             theme::heading(ui, "Impulse Response  /  Offline preview");
             ui.label(
-                RichText::new(
-                    "● EDIT PREVIEW — use Hybrid to audition; not saved in host state or presets",
-                )
-                .color(palette::WARNING),
+                RichText::new("● EDIT PREVIEW — apply in Hybrid; embedding is optional")
+                    .color(palette::WARNING),
             );
         });
         ui.horizontal_wrapped(|ui| {

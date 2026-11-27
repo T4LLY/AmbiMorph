@@ -74,10 +74,21 @@ fn fft_processing_and_slot_retirement_do_not_allocate_or_free() {
 
 #[test]
 fn hybrid_graph_transition_and_reset_do_not_allocate_or_free() {
+    use reverb_hybrid::preview::{ErTailConfig, OuterRoute};
+    check_graph_transition(OuterRoute::Parallel);
+    check_graph_transition(OuterRoute::ErTail(ErTailConfig {
+        start_ms: 1,
+        end_ms: 60,
+        fade_ms: 10,
+        tail_delay_ms: 20,
+    }));
+}
+
+fn check_graph_transition(route: reverb_hybrid::preview::OuterRoute) {
     use reverb_core::audio::{BusLayout, PrepareSpec};
     use reverb_engine::{Reverb, handoff::ownership_channel};
     use reverb_hybrid::IrRoute;
-    use reverb_hybrid::preview::{OuterRoute, PrepareLimits, PreviewConfig, PreviewSlot};
+    use reverb_hybrid::preview::{PrepareLimits, PreviewConfig, PreviewSlot};
     use reverb_ir::{IrAsset, Mapping, ResampleGain};
     use reverb_presets::Settings;
     use std::sync::Arc;
@@ -86,7 +97,7 @@ fn hybrid_graph_transition_and_reset_do_not_allocate_or_free() {
     let mut dsp = Reverb::from_prepared(spec, settings.prepare(spec).unwrap(), 100.0).unwrap();
     let mut wet = settings.prepare(spec).unwrap();
     let c = PreviewConfig {
-        route: OuterRoute::Parallel,
+        route,
         ir_route: IrRoute::AOnly,
         slots: [
             Some(PreviewSlot {
@@ -94,6 +105,7 @@ fn hybrid_graph_transition_and_reset_do_not_allocate_or_free() {
                     IrAsset::from_channels(48_000, vec![vec![0.001; 4096]], 4096).unwrap(),
                 ),
                 mapping: Mapping::MonoToStereo { left: 0, right: 0 },
+                source: None,
                 gain: 1.0,
             }),
             None,
@@ -108,6 +120,12 @@ fn hybrid_graph_transition_and_reset_do_not_allocate_or_free() {
         max_work: 100_000,
         fdn_gain: 0.5,
         ir_gain: 0.5,
+        retirement_fade_ms: None,
+        embed_in_state: false,
+        max_embedded_bytes: None,
+        freeze_fdn: false,
+        max_live_buffer_bytes: None,
+        retirement_hold_ms: None,
     };
     c.install(spec, &mut wet).unwrap();
     let (mut control, mut audio) = ownership_channel();

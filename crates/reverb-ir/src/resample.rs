@@ -1,7 +1,7 @@
 use crate::{IrAsset, IrError};
 use std::f64::consts::PI;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ResampleGain {
     /// Reconstruct the sampled waveform without rate-dependent scaling.
     Waveform,

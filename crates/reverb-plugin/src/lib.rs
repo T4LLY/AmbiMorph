@@ -83,6 +83,8 @@ impl Plugin for AmbiMorph {
         self.live_edit = LiveEdit::default();
         self.engine = None;
         self.telemetry.rate.store(0, Relaxed);
+        // Session-only auditions do not survive activation, as before.
+        self.params.graph.clear_session_hybrid();
         let requested = self.params.graph.snapshot();
         let (settings, wet) = match requested.prepare(spec) {
             Ok(wet) => (requested, wet),
@@ -99,6 +101,7 @@ impl Plugin for AmbiMorph {
             }
         };
         self.params.graph.accept(&settings);
+        let hybrid_active = settings.hybrid.is_some();
         let Ok(mut engine) = Reverb::from_prepared(spec, wet, settings.mix) else {
             return false;
         };
@@ -110,12 +113,7 @@ impl Plugin for AmbiMorph {
         self.telemetry.freeze_request.store(0, Relaxed);
         self.telemetry.freeze_status.store(0, Relaxed);
         self.telemetry.graph_pending.store(false, Relaxed);
-        self.telemetry.hybrid_active.store(false, Relaxed);
-        *self
-            .telemetry
-            .hybrid_request
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
+        self.telemetry.hybrid_active.store(hybrid_active, Relaxed);
         self.telemetry.reset_load();
         let Ok(runtime) =
             Runtime::start(spec, self.params.clone(), self.telemetry.clone(), settings)
@@ -147,15 +145,11 @@ impl Plugin for AmbiMorph {
 
     fn deactivate(&mut self) {
         self.runtime = None;
+        self.params.graph.clear_session_hybrid();
         self.live_edit = LiveEdit::default();
         self.engine = None;
         self.telemetry.rate.store(0, Relaxed);
         self.telemetry.hybrid_active.store(false, Relaxed);
-        *self
-            .telemetry
-            .hybrid_request
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = None;
     }
 
     fn process(

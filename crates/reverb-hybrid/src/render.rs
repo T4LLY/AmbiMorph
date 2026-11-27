@@ -1,15 +1,20 @@
 //! Offline rendering of a fresh algorithmic graph; never uses the live DSP.
 use reverb_core::audio::{BusLayout, PrepareSpec};
 use reverb_engine::Reverb;
+use reverb_engine::transition::PreparedWet;
 use reverb_ir::IrAsset;
 use reverb_ir::offline::{ALGORITHM_VERSION, Job, OfflineError};
-use reverb_presets::Settings;
+
+/// Control-side contract; rendering must exclude an installed hybrid router.
+pub trait AlgorithmicSettings: Clone {
+    fn prepare_algorithmic(&self, spec: PrepareSpec) -> Result<Box<PreparedWet>, String>;
+}
 
 #[derive(Clone, Debug)]
-pub struct RenderRecipe {
+pub struct RenderRecipe<S> {
     pub version: u32,
     /// Includes delay and spatial seeds and complete FX assignments.
-    pub settings: Settings,
+    pub settings: S,
     pub spec: PrepareSpec,
     pub frames: usize,
     pub stimulus: f32,
@@ -28,19 +33,19 @@ impl From<OfflineError> for RenderError {
 }
 
 #[derive(Debug)]
-pub struct RenderedIr {
+pub struct RenderedIr<S> {
     pub asset: IrAsset,
-    pub recipe: RenderRecipe,
+    pub recipe: RenderRecipe<S>,
 }
 
 /// Capture the wet-only response (unity host output gain, fresh state, no
 /// freeze). Stereo uses independent left and right excitations and records
 /// LL, LR, RL, RR; mono uses one excitation and records L, R. This is a
 /// snapshot at the specified stimulus, not a proof of linear/time invariance.
-pub fn render_algorithmic(
-    recipe: &RenderRecipe,
+pub fn render_algorithmic<S: AlgorithmicSettings>(
+    recipe: &RenderRecipe<S>,
     job: &mut Job<'_>,
-) -> Result<RenderedIr, RenderError> {
+) -> Result<RenderedIr<S>, RenderError> {
     let rate = recipe.spec.sample_rate();
     if recipe.version != ALGORITHM_VERSION
         || rate.fract() != 0.0
@@ -61,7 +66,7 @@ pub fn render_algorithmic(
         job.step(1)?;
         let wet = recipe
             .settings
-            .prepare(recipe.spec)
+            .prepare_algorithmic(recipe.spec)
             .map_err(RenderError::Graph)?;
         let mut reverb = Reverb::from_prepared(recipe.spec, wet, 100.0)
             .map_err(|error| RenderError::Graph(format!("{error:?}")))?;

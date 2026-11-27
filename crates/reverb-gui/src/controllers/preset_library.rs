@@ -36,6 +36,7 @@ pub(crate) fn scope_name(scope: Scope) -> &'static str {
         Scope::Module => "Module",
         Scope::Decay => "Decay",
         Scope::Spatial => "Spatial",
+        Scope::Hybrid => "Hybrid / IR",
     }
 }
 
@@ -151,6 +152,11 @@ impl Library {
             return Err(SaveError::Exists(path));
         }
         let json = preset.to_json().map_err(SaveError::Failed)?;
+        if json.len() as u64 > MAX_FILE_BYTES {
+            return Err(SaveError::Failed(
+                "Preset exceeds the existing 4 MiB file limit".into(),
+            ));
+        }
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| SaveError::Failed(e.to_string()))?;
         }

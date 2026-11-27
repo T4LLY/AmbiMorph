@@ -43,7 +43,7 @@ impl<'a> Matrix<'a> {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct PrepareLimits {
     pub max_ir_frames: usize,
     /// Maximum dynamic DSP buffer bytes, not allocator overhead.

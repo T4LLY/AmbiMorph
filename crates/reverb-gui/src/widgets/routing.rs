@@ -48,7 +48,7 @@ impl Route {
         match self {
             Self::FdnOnly => "Existing Static / Dynamic Freeze",
             Self::IrOnly => "Freeze unavailable: IR is finite",
-            _ => "Freeze unavailable for hybrid audition; final policy pending approval",
+            _ => "Optional FDN Freeze; the IR is not frozen. Enable in Hybrid settings.",
         }
     }
 }

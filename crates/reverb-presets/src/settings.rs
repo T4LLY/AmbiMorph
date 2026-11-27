@@ -11,8 +11,10 @@ use reverb_engine::chains::ChainAssignments;
 use reverb_engine::live::{PreparedUpdate, UpdateKind};
 use reverb_engine::preview::preview_config;
 use reverb_engine::transition::PreparedWet;
+use reverb_hybrid::preview::PreviewConfig;
 use reverb_parameters::{DelayLines, DiffusionEngine, MAX_CHAINS, MAX_MODULES_PER_CHAIN, ScalarId};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -64,6 +66,13 @@ pub struct Settings {
     pub mix: f32,
     pub reflections: Reflections,
     pub late_send: f32,
+    /// Session audition is excluded from serialization unless explicitly embedded.
+    #[serde(default, skip_serializing_if = "skip_hybrid")]
+    pub hybrid: Option<Arc<PreviewConfig>>,
+}
+
+fn skip_hybrid(config: &Option<Arc<PreviewConfig>>) -> bool {
+    config.as_ref().is_none_or(|config| !config.embed_in_state)
 }
 
 impl Default for Settings {
@@ -94,6 +103,7 @@ impl Default for Settings {
             mix: 30.0,
             reflections: Reflections::Off,
             late_send: 0.0,
+            hybrid: None,
         }
     }
 }
@@ -155,7 +165,8 @@ impl Settings {
         base.chains = previous.chains.clone();
         let kind = if &base != previous
             || self.chains.external_changed(&previous.chains)
-            || (self.network.dual_tank.is_some() && self.chains != previous.chains)
+            || ((self.network.dual_tank.is_some() || self.hybrid.is_some())
+                && self.chains != previous.chains)
         {
             UpdateKind::Graph(Some(self.prepare(spec)?))
         } else if self.chains != previous.chains {
@@ -196,6 +207,14 @@ impl Settings {
     /// Validation and preparation must never be called from process().
     /// Existing experimental generators are deliberately not final room models.
     pub fn prepare(&self, spec: PrepareSpec) -> Result<Box<PreparedWet>, String> {
+        let mut wet = self.prepare_algorithmic(spec)?;
+        if let Some(config) = &self.hybrid {
+            config.install(spec, &mut wet)?;
+        }
+        Ok(wet)
+    }
+
+    pub fn prepare_algorithmic(&self, spec: PrepareSpec) -> Result<Box<PreparedWet>, String> {
         if self.schema_version != 2 {
             return Err("Unsupported settings schema".into());
         }
@@ -323,5 +342,11 @@ impl Settings {
         wet.install_wet_fx(spec, &self.chains)
             .map_err(|e| format!("Wet FX: {e:?}"))?;
         Ok(wet)
+    }
+}
+
+impl reverb_hybrid::render::AlgorithmicSettings for Settings {
+    fn prepare_algorithmic(&self, spec: PrepareSpec) -> Result<Box<PreparedWet>, String> {
+        Settings::prepare_algorithmic(self, spec)
     }
 }

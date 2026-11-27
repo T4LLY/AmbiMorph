@@ -1,6 +1,6 @@
 # AmbiMorph
 
-Lightweight semi-modular algorithmic reverb. Current development version: 0.1.12.
+Lightweight semi-modular algorithmic reverb. Current development version: 0.1.14.
 
 Phase 4 connected the editor to the prepared DSP. The product editor redesign
 (`openspec/changes/redesign-product-editor/`) replaces the Apply button: Mix is
@@ -76,7 +76,12 @@ enter FFT partition sizes, SRC radius and policy, and buffer/frame/work limits.
 Click Apply live audition while the plugin is active. Return to FDN only to
 remove the trial. The hints in the controls are examples, not defaults.
 
-IR snapshots are not persisted to DAW sessions or presets. The existing graph
-transition fades out old tails, and Freeze is unavailable during hybrid audition.
-ER/Tail and final asset storage, transitions, PDC/CPU qualification and limits
-remain subject to approval. See `openspec/changes/add-hybrid-convolution/phase-8-status.md`.
+ER/Tail allows a manual initial IR window (start/end/fade in milliseconds)
+and an intentional delay before the late FDN. A/B or parallel A+B is supported;
+FDN early reflections are omitted in this mode. Use the existing Decay curve
+and branch gains to match the late response. A nonzero start mutes earlier IR
+taps without changing later tap times. The optional retirement fade extends
+the entire graph crossfade, so longer fades delay subsequent structural edits.
+IR snapshots are not persisted to DAW sessions or presets. Freeze remains
+unavailable. Automatic alignment, full tail preservation, final asset storage,
+and PDC/CPU qualification remain subject to approval. See `openspec/changes/add-hybrid-convolution/phase-8-status.md`.

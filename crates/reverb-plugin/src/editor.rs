@@ -118,13 +118,6 @@ impl NiceEguiApp for ProductEditor {
                 "Host settings changed during the edit; the edit was not applied.".into(),
             );
         }
-        if let Some(request) = actions.hybrid {
-            *self
-                .telemetry
-                .hybrid_request
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner) = request;
-        }
         self.forward(&actions.host);
         if actions.freeze != snapshot.freeze_request {
             self.telemetry.freeze_request.store(actions.freeze, Relaxed);

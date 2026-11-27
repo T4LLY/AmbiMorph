@@ -14,6 +14,19 @@ pub trait WetRouter: std::fmt::Debug + Send {
     fn process(&mut self, path: &mut WetPath, input: [f32; 2]) -> [f32; 2];
     fn reset(&mut self);
     fn buffer_bytes(&self) -> usize;
+    /// Optional explicitly requested graph fade, in samples, when retiring.
+    fn retirement_fade_samples(&self) -> u32 {
+        0
+    }
+    fn retirement_hold_samples(&self) -> u32 {
+        0
+    }
+    fn live_buffer_limit(&self) -> Option<usize> {
+        None
+    }
+    fn supports_fdn_freeze(&self) -> bool {
+        false
+    }
 }
 
 #[derive(Debug)]
@@ -48,6 +61,15 @@ impl PreparedWet {
         self.router = Some(router);
     }
     fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+        // Only opt-in hybrid routes gate external excitation. The existing
+        // algorithmic Freeze behaviour is unchanged. Existing FX/IR histories
+        // continue to be clocked; FDN->IR continues filtering the held FDN.
+        let x = if self.router.is_some() {
+            let gain = 1.0 - self.path.network().freeze_amount();
+            x.map(|v| v * gain)
+        } else {
+            x
+        };
         let pre = self.fx.pre(x);
         let wet = if let Some(router) = &mut self.router {
             let input = self.path.prepare_input(pre);
@@ -94,6 +116,8 @@ pub(crate) struct WetTransition {
     old: Option<Box<PreparedWet>>,
     remaining: u32,
     total: u32,
+    hold: u32,
+    elapsed: u32,
     pristine: bool,
 }
 
@@ -104,6 +128,8 @@ impl WetTransition {
             old: None,
             remaining: 0,
             total: 0,
+            hold: 0,
+            elapsed: 0,
             pristine: true,
         }
     }
@@ -136,8 +162,17 @@ impl WetTransition {
         if self.remaining != 0 {
             return Err(FreezeError::TransitionBusy);
         }
-        if self.active.router.is_some() && settings.mode != FreezeMode::Off {
-            return Err(FreezeError::UnsupportedNetwork);
+        if self
+            .active
+            .router
+            .as_ref()
+            .is_some_and(|r| !r.supports_fdn_freeze())
+        {
+            return if settings.mode == FreezeMode::Off {
+                Ok(())
+            } else {
+                Err(FreezeError::UnsupportedNetwork)
+            };
         }
         self.pristine = false;
         self.active.path.set_freeze(settings)
@@ -155,11 +190,42 @@ impl WetTransition {
         {
             return false;
         }
+        let candidate = next.as_ref().expect("validated next graph");
+        let bytes = self
+            .active
+            .router
+            .as_ref()
+            .map_or(0, |r| r.buffer_bytes())
+            .saturating_add(candidate.router.as_ref().map_or(0, |r| r.buffer_bytes()));
+        if candidate
+            .router
+            .as_ref()
+            .and_then(|r| r.live_buffer_limit())
+            .is_some_and(|limit| bytes > limit)
+        {
+            return false;
+        }
+        let hold = self
+            .active
+            .router
+            .as_ref()
+            .map_or(0, |r| r.retirement_hold_samples());
+        let samples = samples.max(
+            self.active
+                .router
+                .as_ref()
+                .map_or(0, |r| r.retirement_fade_samples()),
+        );
+        let Some(interval) = samples.checked_add(hold) else {
+            return false;
+        };
         if let Some(next) = next.take() {
             self.old = Some(std::mem::replace(&mut self.active, next));
             self.pristine = false;
             self.total = samples;
-            self.remaining = samples;
+            self.hold = hold;
+            self.elapsed = 0;
+            self.remaining = interval;
             true
         } else {
             false
@@ -195,7 +261,17 @@ impl WetTransition {
             self.pristine = false;
             return self.active.process(x);
         }
-        let t = 1.0 - self.remaining as f32 / self.total as f32;
+        let t = if self.hold == 0 {
+            1.0 - self.remaining as f32 / self.total as f32
+        } else {
+            (self.elapsed as f32 / self.total as f32).min(1.0)
+        };
+        let old_t = if self.hold == 0 {
+            t
+        } else {
+            (self.elapsed.saturating_sub(self.hold) as f32 / self.total as f32).min(1.0)
+        };
+        self.elapsed += 1;
         self.remaining -= 1;
         // Preserve the original FDN-only policy. Hybrid replacement sends
         // new excitation only to the new graph; the old tail fades out.
@@ -207,6 +283,6 @@ impl WetTransition {
         };
         let a = old.process(old_input);
         let b = self.active.process(x);
-        std::array::from_fn(|i| a[i] * (1.0 - t) + b[i] * t)
+        std::array::from_fn(|i| a[i] * (1.0 - old_t) + b[i] * t)
     }
 }

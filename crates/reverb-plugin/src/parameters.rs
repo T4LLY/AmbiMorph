@@ -11,6 +11,16 @@ pub struct GraphState {
     message: Mutex<String>,
 }
 impl GraphState {
+    pub fn clear_session_hybrid(&self) {
+        for state in [&self.settings, &self.last_good] {
+            let mut state = state
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if state.hybrid.as_ref().is_some_and(|c| !c.embed_in_state) {
+                state.hybrid = None;
+            }
+        }
+    }
     pub fn snapshot(&self) -> Settings {
         self.settings
             .lock()

@@ -12,3 +12,4 @@ serde_json.workspace = true
 reverb-core.workspace = true
 reverb-engine.workspace = true
 reverb-effects.workspace = true
+reverb-hybrid.workspace = true

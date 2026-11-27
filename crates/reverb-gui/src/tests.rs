@@ -150,7 +150,6 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
     let current = host.settings.clone();
     let mut actions = Actions {
         settings: None,
-        hybrid: None,
         freeze: 0,
         measure: false,
         host: Vec::new(),
@@ -189,7 +188,6 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
 fn host_requests_are_complete_gestures() {
     let mut actions = Actions {
         settings: None,
-        hybrid: None,
         freeze: 0,
         measure: false,
         host: Vec::new(),

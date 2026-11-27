@@ -1,4 +1,7 @@
 //! Prepared IR routing and candidate Phase 8 wet integration.
+pub mod alignment;
+pub mod asset_state;
+mod er_tail;
 pub mod preview;
 pub mod render;
 mod slot;
@@ -33,9 +36,16 @@ pub fn prepare_ir(
             config.resample_gain,
         )
         .map_err(PreparationError::Asset)?;
+    prepare_converted_ir(&converted, config)
+}
+
+fn prepare_converted_ir(
+    converted: &IrAsset,
+    config: IrPreparation<'_>,
+) -> Result<Convolver, PreparationError> {
     let [ll, lr, rl, rr] = config
         .mapping
-        .paths(&converted)
+        .paths(converted)
         .map_err(PreparationError::Asset)?;
     let matrix = match config.mapping {
         Mapping::MonoToStereo { .. } => Matrix::mono_to_stereo(ll, rl),
@@ -46,7 +56,7 @@ pub fn prepare_ir(
         .map_err(PreparationError::Dsp)
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum IrRoute {
     AOnly,
     BOnly,

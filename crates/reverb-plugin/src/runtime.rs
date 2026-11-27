@@ -1,13 +1,12 @@
 //! Host control-side worker; only prepared ownership and atomics reach audio.
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
-use std::sync::{Arc, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use reverb_core::audio::PrepareSpec;
 use reverb_engine::handoff::{AudioHandoff, ownership_channel};
-use reverb_engine::live::{PreparedUpdate, UpdateKind};
-use reverb_hybrid::preview::PreviewConfig;
+use reverb_engine::live::PreparedUpdate;
 use reverb_presets::Settings;
 
 use crate::parameters::HostParameters;
@@ -33,8 +32,6 @@ pub struct Telemetry {
     pub freeze_status: AtomicU32,
     pub measure: AtomicBool,
     pub hybrid_active: AtomicBool,
-    // Control/UI only; never read from process().
-    pub hybrid_request: Mutex<Option<Arc<PreviewConfig>>>,
 }
 
 const LOAD_WINDOW: usize = 128;
@@ -115,22 +112,19 @@ impl Runtime {
             .name("AmbiMorph control".into())
             .spawn(move || {
                 let mut accepted = initial;
-                let mut accepted_hybrid = None;
-                let mut submitted: Option<(Settings, Option<Arc<PreviewConfig>>)> = None;
+                let mut submitted: Option<Settings> = None;
                 while !worker_stop.load(Relaxed) {
                     if let Some(done) = control.reclaim()
-                        && let Some((next, hybrid)) = submitted.take()
+                        && let Some(next) = submitted.take()
                     {
                         if done.applied {
                             accepted = next;
-                            accepted_hybrid = hybrid;
                             telemetry
                                 .hybrid_active
-                                .store(accepted_hybrid.is_some(), Relaxed);
+                                .store(accepted.hybrid.is_some(), Relaxed);
                             params.graph.accept(&accepted);
                             params.graph.set_message("Settings applied.".into());
                         } else {
-                            rollback_hybrid(&telemetry, &hybrid, &accepted_hybrid);
                             params.graph.reject_if_current(
                                 &next,
                                 &accepted,
@@ -141,22 +135,16 @@ impl Runtime {
                     }
                     if submitted.is_none() {
                         let next = params.graph.snapshot();
-                        let hybrid = hybrid_snapshot(&telemetry);
-                        let hybrid_changed = !same_hybrid(&hybrid, &accepted_hybrid);
-                        if next != accepted || hybrid_changed {
+                        if next != accepted {
                             telemetry.graph_pending.store(true, Relaxed);
-                            let result =
-                                prepare_update(&next, &accepted, spec, &hybrid, hybrid_changed);
-                            if params.graph.snapshot() == next
-                                && same_hybrid(&hybrid_snapshot(&telemetry), &hybrid)
-                            {
+                            let result = next.prepare_update(&accepted, spec);
+                            if params.graph.snapshot() == next {
                                 match result {
                                     Ok(prepared) => {
                                         control.submit_latest(prepared);
-                                        submitted = Some((next, hybrid));
+                                        submitted = Some(next);
                                     }
                                     Err(error) => {
-                                        rollback_hybrid(&telemetry, &hybrid, &accepted_hybrid);
                                         params.graph.reject_if_current(&next, &accepted, error);
                                     }
                                 }
@@ -178,60 +166,6 @@ impl Runtime {
         })
     }
 }
-fn hybrid_snapshot(telemetry: &Telemetry) -> Option<Arc<PreviewConfig>> {
-    telemetry
-        .hybrid_request
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .clone()
-}
-
-fn same_hybrid(a: &Option<Arc<PreviewConfig>>, b: &Option<Arc<PreviewConfig>>) -> bool {
-    match (a, b) {
-        (Some(a), Some(b)) => Arc::ptr_eq(a, b),
-        (None, None) => true,
-        _ => false,
-    }
-}
-
-fn rollback_hybrid(
-    telemetry: &Telemetry,
-    rejected: &Option<Arc<PreviewConfig>>,
-    accepted: &Option<Arc<PreviewConfig>>,
-) {
-    let mut current = telemetry
-        .hybrid_request
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if same_hybrid(&current, rejected) {
-        *current = accepted.clone();
-    }
-}
-
-fn prepare_update(
-    next: &Settings,
-    accepted: &Settings,
-    spec: PrepareSpec,
-    hybrid: &Option<Arc<PreviewConfig>>,
-    hybrid_changed: bool,
-) -> Result<Box<PreparedUpdate>, String> {
-    // IR-only does not clock the FDN. A local chain transition there would
-    // never finish, so hybrid chain edits must use the whole-graph handoff.
-    let mut update = if hybrid_changed || (hybrid.is_some() && next.chains != accepted.chains) {
-        Box::new(PreparedUpdate {
-            kind: UpdateKind::Graph(Some(next.prepare(spec)?)),
-            mix: next.mix,
-            applied: false,
-        })
-    } else {
-        next.prepare_update(accepted, spec)?
-    };
-    if let (Some(config), UpdateKind::Graph(Some(wet))) = (hybrid, &mut update.kind) {
-        config.install(spec, wet)?;
-    }
-    Ok(update)
-}
-
 impl Drop for Runtime {
     fn drop(&mut self) {
         self.stop.store(true, Relaxed);

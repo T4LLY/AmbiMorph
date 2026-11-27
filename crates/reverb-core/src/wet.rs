@@ -193,19 +193,28 @@ impl WetPath {
     pub fn process_algorithmic(&mut self, x: [f32; 2]) -> [f32; 2] {
         let early = self.reflections.tick(x);
         let send = self.reflections.late_send;
-        let excitation = self
-            .exciter
-            .process([x[0] + early[0] * send, x[1] + early[1] * send]);
+        let late = self.process_late_network([x[0] + early[0] * send, x[1] + early[1] * send]);
+        self.network.widen([
+            early[0] * self.early_gain + late[0] * self.late_gain,
+            early[1] * self.early_gain + late[1] * self.late_gain,
+        ])
+    }
+
+    /// Late FDN alone: no built-in early reflections or early-to-late send.
+    pub fn process_late_only(&mut self, x: [f32; 2]) -> [f32; 2] {
+        let late = self.process_late_network(x);
+        self.network.widen(late.map(|v| v * self.late_gain))
+    }
+
+    fn process_late_network(&mut self, x: [f32; 2]) -> [f32; 2] {
+        let excitation = self.exciter.process(x);
         let excitation = self.input_diffusion.process(excitation);
         let mut late = self.network.process(excitation);
         if let Some((secondary, balance)) = &mut self.secondary {
             let b = secondary.process(excitation);
             late = std::array::from_fn(|i| late[i] * (1.0 - *balance) + b[i] * *balance);
         }
-        self.network.widen([
-            early[0] * self.early_gain + late[0] * self.late_gain,
-            early[1] * self.early_gain + late[1] * self.late_gain,
-        ])
+        late
     }
 
     pub fn finish_output(&mut self, wet: [f32; 2]) -> [f32; 2] {

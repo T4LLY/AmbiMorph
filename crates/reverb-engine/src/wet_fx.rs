@@ -1,10 +1,11 @@
 //! Feed-forward FX: no feedback normalization; each channel owns its state.
 use crate::chains::{ChainAssignments, ChainDefinition};
 use reverb_core::audio::PrepareSpec;
-use reverb_core::module::{ModuleDefinition, PrepareError, PreparedModule};
+use reverb_core::module::PrepareError;
+use reverb_effects::StereoEffect;
 
 struct Slot {
-    channels: [Box<dyn PreparedModule>; 2],
+    processor: StereoEffect,
     mix: f32,
 }
 
@@ -29,7 +30,7 @@ impl StereoChain {
         result.mix = chain.mix;
         for slot in chain.modules.iter().filter(|s| !s.bypass && s.mix > 0.0) {
             result.slots.push(Slot {
-                channels: [slot.effect.prepare(spec)?, slot.effect.prepare(spec)?],
+                processor: StereoEffect::prepare(&slot.effect, spec)?,
                 mix: slot.mix,
             });
         }
@@ -38,10 +39,8 @@ impl StereoChain {
 
     fn wet(&mut self, mut x: [f32; 2]) -> [f32; 2] {
         for slot in &mut self.slots {
-            for (sample, processor) in x.iter_mut().zip(&mut slot.channels) {
-                let y = processor.process(*sample);
-                *sample = finite(*sample * (1.0 - slot.mix) + y * slot.mix);
-            }
+            let y = slot.processor.process(x);
+            x = std::array::from_fn(|i| finite(x[i] * (1.0 - slot.mix) + y[i] * slot.mix));
         }
         x
     }
@@ -56,9 +55,7 @@ impl StereoChain {
 
     fn reset(&mut self) {
         for slot in &mut self.slots {
-            for channel in &mut slot.channels {
-                channel.reset();
-            }
+            slot.processor.reset();
         }
     }
 }
@@ -114,8 +111,7 @@ impl WetFx {
                     + chain
                         .slots
                         .iter()
-                        .flat_map(|s| s.channels.iter())
-                        .map(|m| m.info().memory_bytes)
+                        .map(|s| s.processor.info().memory_bytes)
                         .sum::<usize>()
             })
             .sum()

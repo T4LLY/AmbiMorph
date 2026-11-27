@@ -2,6 +2,10 @@
 mod diffusion;
 mod grains;
 mod spectral;
+mod stereo;
+mod tank;
+mod temporal;
+pub use stereo::StereoEffect;
 
 use reverb_core::audio::PrepareSpec;
 use reverb_core::module::{
@@ -22,6 +26,10 @@ pub const TEXTURE_IDS: &[&str] = &[
     "reverse_cloud",
     "soft_body",
     "transient_softener",
+    "temporal_stretch",
+    "spatial_drift",
+    "cross_diffusion",
+    "dual_tank",
 ];
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -84,6 +92,26 @@ pub enum Texture {
         attack_ms: f32,
         amount: f32,
     },
+    Stretch {
+        grain_ms: f32,
+        factor: f32,
+        voices: usize,
+    },
+    Spatial {
+        rate_hz: f32,
+        depth: f32,
+    },
+    Cross {
+        smear_ms: f32,
+        diffusion: f32,
+        coupling: f32,
+    },
+    DualTank {
+        short_s: f32,
+        long_s: f32,
+        size: f32,
+        balance: f32,
+    },
 }
 
 const fn p(id: &'static str, kind: ParameterKind, unit: &'static str) -> ModuleParameter {
@@ -126,6 +154,17 @@ const REVERSE_PARAMS: &[ModuleParameter] = &[GRAIN, JITTER, VOICES];
 const BODY_PARAMS: &[ModuleParameter] = &[p("drive", F, "ratio"), COLOR];
 const SOFTENER_PARAMS: &[ModuleParameter] = &[p("attack_ms", F, "ms"), p("amount", F, "ratio")];
 
+const STRETCH_PARAMS: &[ModuleParameter] = &[GRAIN, p("factor", F, "ratio"), VOICES];
+const SPATIAL_PARAMS: &[ModuleParameter] = &[p("rate_hz", F, "Hz"), p("depth", F, "ratio")];
+const CROSS_PARAMS: &[ModuleParameter] =
+    &[SMEAR, p("diffusion", F, "ratio"), p("coupling", F, "ratio")];
+const TANK_PARAMS: &[ModuleParameter] = &[
+    p("short_s", F, "s"),
+    p("long_s", F, "s"),
+    p("size", F, "ratio"),
+    p("balance", F, "ratio"),
+];
+
 impl Texture {
     pub(crate) fn id(&self) -> &'static str {
         match self {
@@ -141,6 +180,10 @@ impl Texture {
             Self::Reverse { .. } => "reverse_cloud",
             Self::Body { .. } => "soft_body",
             Self::Softener { .. } => "transient_softener",
+            Self::Stretch { .. } => "temporal_stretch",
+            Self::Spatial { .. } => "spatial_drift",
+            Self::Cross { .. } => "cross_diffusion",
+            Self::DualTank { .. } => "dual_tank",
         }
     }
     pub(crate) fn parameters(&self) -> &'static [ModuleParameter] {
@@ -157,6 +200,10 @@ impl Texture {
             Self::Reverse { .. } => REVERSE_PARAMS,
             Self::Body { .. } => BODY_PARAMS,
             Self::Softener { .. } => SOFTENER_PARAMS,
+            Self::Stretch { .. } => STRETCH_PARAMS,
+            Self::Spatial { .. } => SPATIAL_PARAMS,
+            Self::Cross { .. } => CROSS_PARAMS,
+            Self::DualTank { .. } => TANK_PARAMS,
         }
     }
     pub(crate) fn prepare(
@@ -185,6 +232,14 @@ impl Texture {
                 radius,
                 persistence,
             } => spectral::prepare(block, radius, persistence),
+            Self::Stretch {
+                grain_ms,
+                factor,
+                voices,
+            } => temporal::prepare(spec, grain_ms, factor, voices),
+            Self::Spatial { .. } | Self::Cross { .. } | Self::DualTank { .. } => {
+                Err(PrepareError::UnsupportedConfiguration)
+            }
             _ => diffusion::prepare(self, spec),
         }
     }

@@ -10,4 +10,8 @@
 - [ ] 2.3 CPU負荷・DAW上の音響・ステレオ相関・遅延・ゲイン境界を実測する。
 
 ## 3. Follow-up
-- [ ] 3.1 Spatial Drift、Temporal Stretch、Dual Tank、Cross Diffusion、Texture Macro及び残りの特殊FXを設計・実装する。
+- [x] 3.1 Spatial Drift、Cross Diffusion、補助Dual Tank、局所Temporal Stretch Textureを追加する。
+- [x] 3.2 選択チェーンのグループMix Macroを追加し、既存設定・履歴を利用する。
+- [x] 3.3 ステレオ結合・リセット・設定互換性・配置制限のテストを追加する。
+- [ ] 3.4 メインネットワークのDual Tank化、全体の独立時間伸縮、複数パラメーターMacro、残りの特殊FXを設計する。
+- [ ] 3.5 v0.1.8のコンパイル・テスト・実測を実行する。

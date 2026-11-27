@@ -141,6 +141,16 @@ const DRIVE: &[ModuleParameter] = &[p("drive", F, "ratio")];
 const BLOCK: &[ModuleParameter] = &[p("block", I, "samples")];
 
 impl Effect {
+    pub fn requires_stereo(&self) -> bool {
+        matches!(
+            self,
+            Self::Texture(
+                crate::Texture::Spatial { .. }
+                    | crate::Texture::Cross { .. }
+                    | crate::Texture::DualTank { .. }
+            )
+        )
+    }
     pub fn external_only(&self) -> bool {
         matches!(self, Self::Texture(_)) || crate::HIGH_COST.contains(&self.catalogue_id())
     }

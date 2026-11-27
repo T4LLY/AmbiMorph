@@ -182,11 +182,18 @@ impl Settings {
                     return Err("Invalid module mix".into());
                 }
                 // Validate even unassigned/bypassed definitions before saving.
-                drop(
-                    slot.effect
-                        .prepare(spec)
-                        .map_err(|e| format!("{}: {e:?}", slot.effect.id()))?,
-                );
+                if slot.effect.requires_stereo() {
+                    drop(
+                        reverb_effects::StereoEffect::prepare(&slot.effect, spec)
+                            .map_err(|e| format!("{}: {e:?}", slot.effect.id()))?,
+                    );
+                } else {
+                    drop(
+                        slot.effect
+                            .prepare(spec)
+                            .map_err(|e| format!("{}: {e:?}", slot.effect.id()))?,
+                    );
+                }
             }
         }
         for index in self.chains.lines.iter().flatten() {

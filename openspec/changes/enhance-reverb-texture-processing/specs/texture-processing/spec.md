@@ -29,3 +29,29 @@
 #### Scenario: リアルタイム編集
 - **WHEN** 外部チェーンの設定を変更する
 - **THEN** 制御側で準備・検証し、既存Wetグラフ遷移を介して反映する
+
+### Requirement: ステレオ質感FX
+外部Wet FX SHALL Spatial Drift、Cross Diffusion、補助Dual Tank及び局所Temporal Stretch Textureを試験用として提供する。ステレオ専用FXを個別ラインの帰還処理へ配置してはならない。
+
+#### Scenario: 左右の独立入力
+- **WHEN** Spatial Drift又はCross Diffusionを有効にして片側に入力する
+- **THEN** 設定した結合量に応じて反対側にも信号が現れ、リセットで再現可能な初期状態に戻る
+
+#### Scenario: 補助Dual Tank
+- **WHEN** Dual Tank (Auxiliary)を外部チェーンに挿入する
+- **THEN** 独立した二つの残響タンクを設定したBalanceで合成し、メインFDNの設定を変更しない
+
+#### Scenario: 連続入力の時間拡散
+- **WHEN** Temporal Stretch (Texture)を連続入力に適用する
+- **THEN** 準備済みの有限バッファー内で局所的な時間拡散を行い、全体の再生時間やテンポの変更を要求しない
+
+### Requirement: Texture Macroのグループ操作
+Effects画面 SHALL 選択中のチェーンに対してCloud、Bloom、Motion、Softness、Mist、Body、Scatter、HaloのグループMix操作を提供する。
+
+#### Scenario: グループMix編集
+- **WHEN** ユーザーがグループのノブを変更する
+- **THEN** 対象グループに属する有効な既存スロットのMixのみを更新し、他のスロット、Bypass、ルーティングを変更しない
+
+#### Scenario: 対象なし
+- **WHEN** 対象グループに有効スロットが存在しない
+- **THEN** ノブを無効化し、新しいスロットを自動作成しない

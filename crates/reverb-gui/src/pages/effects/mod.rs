@@ -1,6 +1,7 @@
 //! Effects: chain list, module cards with drag-and-drop ordering, a
 //! type-specific module panel and the line × chain assignment table.
 mod catalog;
+mod macros;
 mod parameters;
 mod routing;
 mod texture_parameters;
@@ -72,6 +73,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         });
     });
     ui.add_space(8.0);
+    if let Some(chain) = draft.chains.definitions.get_mut(selection.chain) {
+        theme::card().show(ui, |ui| macros::draw(ui, chain));
+    }
     theme::card().show(ui, |ui| routing::draw(ui, draft));
     theme::card().show(ui, |ui| assignment_table(ui, draft));
 }

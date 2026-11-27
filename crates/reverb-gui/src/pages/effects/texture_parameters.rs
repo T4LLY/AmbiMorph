@@ -134,6 +134,42 @@ pub(super) fn draw(ui: &mut egui::Ui, t: &mut Texture) {
             knob(ui, "Drive", drive, 1.0, 8.0, "x");
             color(ui, color_hz);
         }
+        Texture::Stretch {
+            grain_ms,
+            factor,
+            voices: v,
+        } => {
+            grain(ui, grain_ms);
+            knob(ui, "Local stretch", factor, 1.0, 4.0, "x");
+            voices(ui, v);
+        }
+        Texture::Spatial { rate_hz, depth } => {
+            Knob::new("Rate", rate_hz, Scale::log(0.02, 3.0))
+                .unit("Hz")
+                .show(ui);
+            knob(ui, "Depth", depth, 0.0, 1.0, "");
+        }
+        Texture::Cross {
+            smear_ms,
+            diffusion,
+            coupling,
+        } => {
+            smear(ui, smear_ms);
+            knob(ui, "Diffusion", diffusion, 0.1, 0.9, "");
+            knob(ui, "Coupling", coupling, 0.0, 1.0, "");
+        }
+        Texture::DualTank {
+            short_s,
+            long_s,
+            size,
+            balance,
+        } => {
+            knob(ui, "Short decay", short_s, 0.1, 20.0, "s");
+            *short_s = short_s.min(*long_s);
+            knob(ui, "Long decay", long_s, (*short_s).max(0.1), 60.0, "s");
+            knob(ui, "Size", size, 0.5, 2.0, "x");
+            knob(ui, "Balance", balance, 0.0, 1.0, "");
+        }
         Texture::Softener { attack_ms, amount } => {
             knob(ui, "Time", attack_ms, 0.1, 30.0, "ms");
             knob(ui, "Amount", amount, 0.0, 1.0, "");

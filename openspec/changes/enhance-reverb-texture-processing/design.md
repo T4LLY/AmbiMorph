@@ -11,4 +11,9 @@ Cloud Diffuser: 複数AllPass、Bloom: 符号付きraised-sine疎FIR、Organic: 
 遅いModDelayは隣接読み取り位置の下限m>0.7を使い、線形補間の列和を3−2mで上界評価する。高速・非単調条件では既存の保守的な上界にフォールバックする。
 
 ## Deferred
-Spatial Drift、Temporal Stretch（独立した時間伸縮）、Dual Tank、Cross Diffusion、その他特殊FX、Texture Macro、本格的なステレオ変調相関の制御、ベンチマーク・DAW音質確認は後続。試験FXの音質・CPU負荷・ゲイン評価の実測を完了扱いにしない。
+メインFDN自体のDual Tank化、独立した全体時間伸縮、複数DSPパラメーターを横断するMacro、その他特殊FX、本格的なステレオ変調相関の制御、ベンチマーク・DAW音質確認は後続。試験FXの音質・CPU負荷・ゲイン評価の実測を完了扱いにしない。
+
+## Stereo texture follow-up (v0.1.8)
+外部FXにステレオ準備契約を追加する。従来のモノラルFXは独立2インスタンス、Spatial Driftは低速の直交回転、Cross Diffusionは4段の左右非対称AllPassと直交交差行列、補助Dual Tankは独立した4ラインFDN二基の並列合成とする。補助TankはメインFDNのFreeze、ライン割当や測定状態とは独立する。補助Tankのメモリ表示は主遅延バッファーとインライン状態に基づく概算。全て外部FX専用。
+Temporal Stretch (Texture)は有界リングバッファーと位相をずらしたHann窓付き遅延ボイスによる局所的な時間拡散（1～4倍の時間幅係数）であり、全体の再生時間やテンポを変える処理ではない。試験範囲はUI・prepareで一致させる。
+Texture Macroは選択チェーンの既存の有効スロットを対象とし、各グループの平均Mixを表示し、ユーザー操作時のみ対象Mixを同じ値に設定する。スロットを追加・有効化しない。独立した永続化フィールドを追加せず、既存の履歴・保存・自動適用を使用する。

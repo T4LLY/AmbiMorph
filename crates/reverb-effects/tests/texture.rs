@@ -62,8 +62,13 @@ fn textures_have_finite_nontrivial_output_and_repeatable_reset() {
             attack_ms: 3.0,
             amount: 0.6,
         },
+        Texture::Stretch {
+            grain_ms: 80.0,
+            factor: 2.5,
+            voices: 8,
+        },
     ];
-    assert_eq!(textures.len(), TEXTURE_IDS.len());
+    assert_eq!(textures.len() + 3, TEXTURE_IDS.len());
     for rate in [44_100.0, 48_000.0, 192_000.0] {
         let spec = PrepareSpec::new(rate, 128, BusLayout::StereoToStereo).unwrap();
         for (texture, id) in textures.into_iter().zip(TEXTURE_IDS.iter().copied()) {

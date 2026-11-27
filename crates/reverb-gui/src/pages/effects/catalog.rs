@@ -188,6 +188,26 @@ pub(crate) fn insertion(id: &str) -> Option<Effect> {
             attack_ms: 3.0,
             amount: 0.6,
         }),
+        "temporal_stretch" => Effect::Texture(Texture::Stretch {
+            grain_ms: 160.0,
+            factor: 2.5,
+            voices: 8,
+        }),
+        "spatial_drift" => Effect::Texture(Texture::Spatial {
+            rate_hz: 0.18,
+            depth: 0.6,
+        }),
+        "cross_diffusion" => Effect::Texture(Texture::Cross {
+            smear_ms: 100.0,
+            diffusion: 0.65,
+            coupling: 0.8,
+        }),
+        "dual_tank" => Effect::Texture(Texture::DualTank {
+            short_s: 1.8,
+            long_s: 6.5,
+            size: 1.0,
+            balance: 0.65,
+        }),
         _ => return None,
     })
 }
@@ -230,6 +250,10 @@ pub(crate) fn info(id: &str) -> (&'static str, Category) {
         "reverse_cloud" => ("Reverse Cloud", Category::Texture),
         "soft_body" => ("Soft Body", Category::Nonlinear),
         "transient_softener" => ("Transient Softener", Category::Dynamics),
+        "temporal_stretch" => ("Temporal Stretch (Texture)", Category::Texture),
+        "spatial_drift" => ("Spatial Drift", Category::Modulation),
+        "cross_diffusion" => ("Cross Diffusion", Category::Diffusion),
+        "dual_tank" => ("Dual Tank (Auxiliary)", Category::Texture),
         _ => ("Experimental", Category::Nonlinear),
     }
 }

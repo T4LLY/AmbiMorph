@@ -85,3 +85,32 @@ fn parallel_adds_texture_and_bypass_restores_original_wet() {
         assert_eq!(a.process_frame(0.0, 0.0), c.process_frame(0.0, 0.0));
     }
 }
+
+#[test]
+fn stereo_texture_roundtrips_and_runs_on_parallel_only_when_assigned() {
+    let mut settings = Settings::default();
+    settings
+        .chains
+        .definitions
+        .push(chain(Effect::Texture(Texture::Spatial {
+            rate_hz: 0.7,
+            depth: 0.9,
+        })));
+    settings.chains.parallel = Some(0);
+    let json = serde_json::to_string(&settings).unwrap();
+    let restored: Settings = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored, settings);
+    let mut wet = Reverb::from_prepared(spec(), restored.prepare(spec()).unwrap(), 100.0).unwrap();
+    let mut baseline = restored.clone();
+    baseline.chains.parallel = None;
+    let mut dry = Reverb::from_prepared(spec(), baseline.prepare(spec()).unwrap(), 100.0).unwrap();
+    let mut differs = false;
+    for _ in 0..24000 {
+        let a = wet.process_frame(0.1, 0.0);
+        let b = dry.process_frame(0.1, 0.0);
+        differs |= (a[1] - b[1]).abs() > 1e-4;
+    }
+    assert!(differs);
+    baseline.chains.lines[0] = Some(0);
+    assert!(baseline.prepare(spec()).is_err());
+}

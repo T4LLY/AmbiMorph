@@ -27,6 +27,8 @@ try {
     Invoke-Check 'build' 'cargo' @('build','--locked','--workspace','--all-features')
     Invoke-Check 'test' 'cargo' @('test','--locked','--workspace','--all-features')
     Invoke-Check 'DSP-only' 'cargo' @('test','--locked','-p','reverb-core','-p','reverb-effects','-p','reverb-engine','-p','reverb-parameters','-p','reverb-presets','-p','reverb-benchmarks')
+    Invoke-Check 'Hybrid-DSP' 'cargo' @('test','--locked','-p','reverb-convolution','-p','reverb-ir','-p','reverb-hybrid')
+    Invoke-Check 'OpenSpec-Hybrid' 'openspec' @('validate','add-hybrid-convolution','--strict')
     Invoke-Check 'OpenSpec' 'openspec' @('validate','add-modular-reverb','--strict')
     Write-Host "`n=== Results ==="
     $results.GetEnumerator() | Format-Table -AutoSize

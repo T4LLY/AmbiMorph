@@ -9,6 +9,9 @@ members = [
     "crates/reverb-gui",
     "crates/reverb-plugin",
     "crates/reverb-benchmarks",
+    "crates/reverb-convolution",
+    "crates/reverb-ir",
+    "crates/reverb-hybrid",
 ]
 default-members = [
     "crates/reverb-core",
@@ -17,10 +20,13 @@ default-members = [
     "crates/reverb-parameters",
     "crates/reverb-presets",
     "crates/reverb-benchmarks",
+    "crates/reverb-convolution",
+    "crates/reverb-ir",
+    "crates/reverb-hybrid",
 ]
 
 [workspace.package]
-version = "0.1.3"
+version = "0.1.4"
 edition = "2024"
 license = "MIT"
 
@@ -31,6 +37,9 @@ reverb-engine = { path = "crates/reverb-engine" }
 reverb-parameters = { path = "crates/reverb-parameters" }
 reverb-presets = { path = "crates/reverb-presets" }
 reverb-gui = { path = "crates/reverb-gui" }
+reverb-convolution = { path = "crates/reverb-convolution" }
+reverb-ir = { path = "crates/reverb-ir" }
+reverb-hybrid = { path = "crates/reverb-hybrid" }
 nice-plug = { version = "=0.4.2", default-features = false, features = ["vst3", "assert_process_allocs", "editor"] }
 nice-plug-egui = "=0.6.0"
 egui = { version = "=0.37.0", features = ["default_fonts"] }

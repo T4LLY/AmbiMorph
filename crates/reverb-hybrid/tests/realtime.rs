@@ -1,0 +1,73 @@
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::cell::Cell;
+use std::hint::black_box;
+
+thread_local! {
+    static TRACKING: Cell<bool> = const { Cell::new(false) };
+    static OPERATIONS: Cell<usize> = const { Cell::new(0) };
+}
+
+struct CountingAllocator;
+
+fn record() {
+    let _ = TRACKING.try_with(|tracking| {
+        if tracking.get() {
+            let _ = OPERATIONS.try_with(|operations| operations.set(operations.get() + 1));
+        }
+    });
+}
+
+// Safety: all allocations are delegated unchanged to System; the counters
+// are per-thread and never allocate in their initializers.
+unsafe impl GlobalAlloc for CountingAllocator {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        record();
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        record();
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        record();
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: CountingAllocator = CountingAllocator;
+
+#[test]
+fn fft_processing_and_slot_retirement_do_not_allocate_or_free() {
+    use reverb_convolution::{Convolver, Matrix, PrepareLimits};
+    use reverb_engine::handoff::ownership_channel;
+    use reverb_hybrid::{IrSlot, ServiceResult, SlotState};
+    let taps = vec![0.001; 4096];
+    let limits = PrepareLimits {
+        max_ir_frames: 4096,
+        max_buffer_bytes: 4 * 1024 * 1024,
+    };
+    let dsp = Convolver::prepare_nonuniform(Matrix::stereo(&taps, &taps), &[16, 64, 256], limits)
+        .unwrap();
+    let mut slot = IrSlot::new(limits.max_buffer_bytes);
+    let (mut tx, mut rx) = ownership_channel();
+    tx.submit_latest(Box::new(SlotState::convolution(dsp, 1.0).unwrap()));
+    assert_eq!(slot.service(&mut rx, 0), ServiceResult::Accepted);
+    tx.submit_latest(Box::new(SlotState::disabled()));
+    OPERATIONS.with(|counter| counter.set(0));
+    TRACKING.with(|flag| flag.set(true));
+    for _ in 0..512 {
+        black_box(slot.process_frame([0.25, -0.25]));
+    }
+    assert_eq!(slot.service(&mut rx, 256), ServiceResult::Accepted);
+    for _ in 0..512 {
+        black_box(slot.process_frame([0.25, -0.25]));
+    }
+    black_box(slot.service(&mut rx, 256));
+    TRACKING.with(|flag| flag.set(false));
+    assert_eq!(OPERATIONS.with(Cell::get), 0);
+    assert!(tx.reclaim().is_some());
+    assert_eq!(slot.live_buffer_bytes(), 0);
+}

@@ -1,6 +1,6 @@
 # AmbiMorph
 
-Lightweight semi-modular algorithmic reverb. Current development version: 0.1.3.
+Lightweight semi-modular algorithmic reverb. Current development version: 0.1.4.
 
 Phase 4 connects the seven-page editor to the prepared DSP, including editable
 network, decay, spatial and lightweight feedback-chain settings. Use Apply to
@@ -47,3 +47,14 @@ and https://docs.rs/egui/0.37.0/egui/.
 
 See `openspec/changes/add-modular-reverb/` for the product specification and the
 remaining approval/validation gates.
+
+## Phase 6: offline convolution candidate
+
+The new IR/convolution/hybrid crates are not connected to VST3 yet. The existing
+algorithmic plugin continues to use the original DSP. See
+`openspec/changes/add-hybrid-convolution/phase-6-status.md` for pending approvals.
+
+```powershell
+cargo fmt --all; .\scripts\check.ps1
+cargo run --locked --release -p reverb-convolution --example partition_bench
+```

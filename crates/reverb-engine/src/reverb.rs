@@ -21,6 +21,8 @@ pub struct Reverb {
     mix_target: f32,
     mix_step: f32,
     mix_remaining: u32,
+    modulation_depth: f32,
+    modulation_target: f32,
 }
 
 impl Reverb {
@@ -63,6 +65,8 @@ impl Reverb {
             mix_target: mix_percent / 100.0,
             mix_step: 0.0,
             mix_remaining: 0,
+            modulation_depth: 1.0,
+            modulation_target: 1.0,
         })
     }
 
@@ -81,11 +85,28 @@ impl Reverb {
         self.mix_step = (self.mix_target - self.mix) / self.mix_remaining as f32;
     }
 
+    /// Master modulation depth, independent of persisted route depths.
+    pub fn set_modulation_depth(&mut self, percent: f32) {
+        if ScalarId::ModulationMasterDepth
+            .spec()
+            .validate(percent, self.rate)
+            .is_ok()
+        {
+            self.modulation_target = percent / 100.0;
+        }
+    }
+
+    pub fn set_host_tempo(&mut self, tempo: Option<f32>) {
+        self.wet
+            .set_tempo(tempo.filter(|bpm| bpm.is_finite() && *bpm > 0.0));
+    }
+
     pub fn reset(&mut self) {
         self.wet.reset();
         self.output.reset();
         self.mix = self.mix_target;
         self.mix_remaining = 0;
+        self.modulation_depth = self.modulation_target;
     }
 
     pub fn compensation(&self) -> f32 {
@@ -171,7 +192,10 @@ impl Reverb {
         .map(|v| if v.is_finite() { v } else { 0.0 });
         // Keep wet state alive when mix is zero; mix automation must not
         // silently reset an existing tail.
-        let wet = self.wet.process(dry);
+        let step = 1000.0 / (self.rate * DEFAULT_SMOOTHING_MS);
+        self.modulation_depth +=
+            (self.modulation_target - self.modulation_depth).clamp(-step, step);
+        let wet = self.wet.process(dry, self.modulation_depth);
         if self.mix_remaining > 0 {
             self.mix_remaining -= 1;
             self.mix += self.mix_step;

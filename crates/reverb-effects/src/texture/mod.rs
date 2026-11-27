@@ -6,7 +6,7 @@ mod spectral;
 mod stereo;
 mod tank;
 mod temporal;
-pub use stereo::StereoEffect;
+pub use stereo::{StereoEffect, StereoParameter};
 
 use reverb_core::audio::PrepareSpec;
 use reverb_core::module::{
@@ -148,6 +148,15 @@ const fn p(id: &'static str, kind: ParameterKind, unit: &'static str) -> ModuleP
         modulation_allowed: false,
     }
 }
+const fn modulated(id: &'static str, unit: &'static str, min: f64, max: f64) -> ModuleParameter {
+    ModuleParameter {
+        id,
+        kind: ParameterKind::Float,
+        unit,
+        numeric_range: Some((min, max)),
+        modulation_allowed: true,
+    }
+}
 use ParameterKind::{Float as F, Integer as I};
 const SMEAR: ModuleParameter = p("smear_ms", F, "ms");
 const DENSITY: ModuleParameter = p("density", I, "count");
@@ -197,14 +206,20 @@ const INFINITE_PARAMS: &[ModuleParameter] = &[
     p("sustain", F, "ratio"),
     p("injection", F, "ratio"),
 ];
-const SPATIAL_PARAMS: &[ModuleParameter] = &[p("rate_hz", F, "Hz"), p("depth", F, "ratio")];
-const CROSS_PARAMS: &[ModuleParameter] =
-    &[SMEAR, p("diffusion", F, "ratio"), p("coupling", F, "ratio")];
+const SPATIAL_PARAMS: &[ModuleParameter] = &[
+    modulated("rate_hz", "Hz", 0.02, 3.0),
+    modulated("depth", "ratio", 0.0, 1.0),
+];
+const CROSS_PARAMS: &[ModuleParameter] = &[
+    SMEAR,
+    p("diffusion", F, "ratio"),
+    modulated("coupling", "ratio", 0.0, 1.0),
+];
 const TANK_PARAMS: &[ModuleParameter] = &[
     p("short_s", F, "s"),
     p("long_s", F, "s"),
     p("size", F, "ratio"),
-    p("balance", F, "ratio"),
+    modulated("balance", "ratio", 0.0, 1.0),
 ];
 
 impl Texture {

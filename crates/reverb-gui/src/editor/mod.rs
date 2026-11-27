@@ -26,6 +26,7 @@ pub struct Snapshot<'a> {
     pub spec: PrepareSpec,
     pub active: bool,
     pub gain: f32,
+    pub modulation_depth: f32,
     pub bypass: bool,
     /// The wrapper can forward host parameter gestures.
     pub host_control: bool,
@@ -188,7 +189,7 @@ impl EditorModel {
             Page::Main => pages::main::draw(ui, self, snapshot, actions),
             Page::Network => pages::network::draw(ui, self, snapshot),
             Page::Effects => pages::effects::draw(ui, self, snapshot),
-            Page::Modulation => pages::modulation::draw(ui, self),
+            Page::Modulation => pages::modulation::draw(ui, self, snapshot, actions),
             Page::Ir => pages::ir::draw(ui, self, snapshot, now),
             Page::Hybrid => pages::hybrid::draw(ui, self, snapshot),
             Page::Presets => pages::presets::draw(ui, self, snapshot, now, actions),

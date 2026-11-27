@@ -214,3 +214,43 @@ fn dual_freeze_rejects_both_when_secondary_is_incompatible() {
     assert!(!engine.network().freeze_active());
     assert!(!engine.secondary_network().unwrap().freeze_active());
 }
+
+#[test]
+fn shared_modulation_process_tempo_and_reset_do_not_allocate_or_free() {
+    use reverb_engine::Reverb;
+    use reverb_engine::chains::ChainAssignments;
+    use reverb_engine::modulation::{ModulationConfig, Route, SourceConfig, Target};
+    use reverb_engine::preview::preview_config;
+    use reverb_engine::transition::PreparedWet;
+    use reverb_parameters::{DelayLines, DiffusionEngine};
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let config = preview_config(spec, DelayLines::Eight, DiffusionEngine::Matrix).unwrap();
+    let mut wet = PreparedWet::prepare(spec, &config).unwrap();
+    let modulation = ModulationConfig {
+        sources: vec![SourceConfig {
+            tempo_sync: true,
+            ..SourceConfig::default()
+        }],
+        routes: vec![Route {
+            source: 0,
+            target: Target::WetWidth,
+            depth: 0.8,
+            bypass: false,
+        }],
+    };
+    wet.install_modulation(spec, &ChainAssignments::default(), &modulation)
+        .unwrap();
+    let mut engine = Reverb::from_prepared(spec, wet, 100.0).unwrap();
+    OPERATIONS.with(|counter| counter.set(0));
+    TRACKING.with(|flag| flag.set(true));
+    for i in 0..8192 {
+        if i % 128 == 0 {
+            engine.set_host_tempo(if i % 256 == 0 { Some(123.0) } else { None });
+            engine.set_modulation_depth(if i % 256 == 0 { 100.0 } else { 0.0 });
+        }
+        black_box(engine.process_frame(0.25, -0.25));
+    }
+    engine.reset();
+    TRACKING.with(|flag| flag.set(false));
+    assert_eq!(OPERATIONS.with(Cell::get), 0);
+}

@@ -112,7 +112,7 @@ Knobのダブルクリック既定値は `ScalarId` の既定値を使う。既�
 - Full graphはホスト所有のOutput Gain/Bypassを含まない境界を維持する。
 
 ## 11. Modulation / Performance / Settings
-- Modulation: 共有ターゲットルーティングとホスト同期は未実装と明示し、マトリクスは列見出しのみの無効表示とする。モジュール内変調（Phaser、Delay Modulation、Ring Mod、Frequency Shift）へのリンクを置く。
+- Modulation: v0.1.15では共通ソース、対応する外部Wet/FX変調先、深さ、Bypass、ホストテンポ同期、Master Depthを試聴可能にする。未対応の帰還・その他の内部パラメーターは公開しない。詳細と未承認事項はadd-modular-reverb/phase-9-status.mdを参照。モジュール内変調へのリンクを維持する。
 - Performance: Current/Peak/Mean/P99、Overloads、Active FX、Chain memory、Static compensation、Faultを表に整理し、計測ON時にGUIが100 ms周期で取得した負荷の履歴（直近120点、暫定）を描画する。総グラフメモリ・個別モジュール測定・遷移状態は「未接続」と表示する。
 - Settings: GUIスケール、品質方針（手動。過負荷による自動ライン数削減・FX無効化はしない）、IR資源制限、ホスト情報（SR、最大ブロック長、バス）、プリセット保存先、開発者向け詳細（折りたたみ）。
 

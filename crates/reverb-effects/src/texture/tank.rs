@@ -61,9 +61,10 @@ impl DualTank {
     pub(super) fn reset(&mut self) {
         self.tanks.iter_mut().for_each(Network::reset);
     }
-    pub(super) fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+    pub(super) fn process_modulated(&mut self, x: [f32; 2], offset: f32) -> [f32; 2] {
         let a = self.tanks[0].process(x);
         let b = self.tanks[1].process(x);
-        std::array::from_fn(|i| a[i] * (1.0 - self.balance) + b[i] * self.balance)
+        let balance = (self.balance + offset).clamp(0.0, 1.0);
+        std::array::from_fn(|i| a[i] * (1.0 - balance) + b[i] * balance)
     }
 }

@@ -9,6 +9,7 @@ use reverb_core::spatial::SpatialConfig;
 use reverb_core::wet::SecondaryTankConfig;
 use reverb_engine::chains::ChainAssignments;
 use reverb_engine::live::{PreparedUpdate, UpdateKind};
+use reverb_engine::modulation::ModulationConfig;
 use reverb_engine::preview::preview_config;
 use reverb_engine::transition::PreparedWet;
 use reverb_hybrid::preview::PreviewConfig;
@@ -66,6 +67,8 @@ pub struct Settings {
     pub mix: f32,
     pub reflections: Reflections,
     pub late_send: f32,
+    #[serde(default, skip_serializing_if = "ModulationConfig::is_empty")]
+    pub modulation: ModulationConfig,
     /// Session audition is excluded from serialization unless explicitly embedded.
     #[serde(default, skip_serializing_if = "skip_hybrid")]
     pub hybrid: Option<Arc<PreviewConfig>>,
@@ -103,6 +106,7 @@ impl Default for Settings {
             mix: 30.0,
             reflections: Reflections::Off,
             late_send: 0.0,
+            modulation: ModulationConfig::default(),
             hybrid: None,
         }
     }
@@ -339,8 +343,7 @@ impl Settings {
                 .install(spec, secondary)
                 .map_err(|e| format!("Tank B FX assignment: {e:?}"))?;
         }
-        wet.install_wet_fx(spec, &self.chains)
-            .map_err(|e| format!("Wet FX: {e:?}"))?;
+        wet.install_modulation(spec, &self.chains, &self.modulation)?;
         Ok(wet)
     }
 }

@@ -95,6 +95,8 @@ impl PersistentField<'_, Settings> for GraphState {
 pub struct HostParameters {
     #[id = "output_gain"]
     pub output_gain: FloatParam,
+    #[id = "modulation_master_depth"]
+    pub modulation_depth: FloatParam,
     #[id = "bypass"]
     pub bypass: BoolParam,
     #[persist = "graph-settings"]
@@ -104,7 +106,17 @@ pub struct HostParameters {
 impl Default for HostParameters {
     fn default() -> Self {
         let spec = ScalarId::OutputGain.spec();
+        let modulation = ScalarId::ModulationMasterDepth.spec();
         Self {
+            modulation_depth: FloatParam::new(
+                modulation.name,
+                modulation.default.expect("master depth default"),
+                FloatRange::Linear {
+                    min: modulation.min,
+                    max: modulation.max,
+                },
+            )
+            .with_unit(" %"),
             bypass: BoolParam::new("Bypass", false).make_bypass(),
             graph: GraphState::default(),
             output_gain: FloatParam::new(

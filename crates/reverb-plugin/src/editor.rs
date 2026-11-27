@@ -36,6 +36,15 @@ impl ProductEditor {
                 HostRequest::Begin(HostParam::OutputGain) => {
                     setter.begin_set_parameter(&self.params.output_gain)
                 }
+                HostRequest::Begin(HostParam::ModulationDepth) => {
+                    setter.begin_set_parameter(&self.params.modulation_depth)
+                }
+                HostRequest::SetModulationDepth(value) => {
+                    setter.set_parameter(&self.params.modulation_depth, value)
+                }
+                HostRequest::End(HostParam::ModulationDepth) => {
+                    setter.end_set_parameter(&self.params.modulation_depth)
+                }
                 HostRequest::Begin(HostParam::Bypass) => {
                     setter.begin_set_parameter(&self.params.bypass)
                 }
@@ -92,6 +101,7 @@ impl NiceEguiApp for ProductEditor {
             spec,
             active,
             gain: self.params.output_gain.value(),
+            modulation_depth: self.params.modulation_depth.value(),
             bypass: self.params.bypass.value(),
             host_control: self.gui.is_some(),
             message: &message,

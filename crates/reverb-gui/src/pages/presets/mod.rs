@@ -66,7 +66,7 @@ impl Default for PresetPage {
     }
 }
 
-pub(super) const SCOPES: [Scope; 7] = [
+pub(super) const SCOPES: [Scope; 8] = [
     Scope::Full,
     Scope::Network,
     Scope::Chain,
@@ -74,6 +74,7 @@ pub(super) const SCOPES: [Scope; 7] = [
     Scope::Decay,
     Scope::Spatial,
     Scope::Hybrid,
+    Scope::Modulation,
 ];
 
 /// What a partial load will replace, shown before applying.
@@ -85,7 +86,7 @@ pub(crate) fn target_text(
 ) -> String {
     let chains = settings.chains.definitions.len();
     match scope {
-        Scope::Full => "Replaces the whole graph including embedded IR (session-only audition ends; host Output Gain / Bypass unchanged)".into(),
+        Scope::Full => "Replaces the whole graph including embedded IR (session-only audition ends; host Output Gain / Bypass / Modulation Master Depth unchanged)".into(),
         Scope::Network => {
             "Replaces the network only (lines, engine, delay generator and lengths)".into()
         }
@@ -105,6 +106,7 @@ pub(crate) fn target_text(
         Scope::Decay => "Replaces the Spectral Decay curve only".into(),
         Scope::Spatial => "Replaces spatial coefficients and width only".into(),
         Scope::Hybrid => "Replaces hybrid routing and embedded IR A/B only".into(),
+        Scope::Modulation => "Replaces shared modulation sources and routes only (host master depth unchanged)".into(),
     }
 }
 

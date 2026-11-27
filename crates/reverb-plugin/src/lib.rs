@@ -106,6 +106,7 @@ impl Plugin for AmbiMorph {
             return false;
         };
         engine.set_output_gain_db(self.params.output_gain.value());
+        engine.set_modulation_depth(self.params.modulation_depth.value());
         engine.reset();
         self.mono = bus == BusLayout::MonoToStereo;
         self.bypass_amount = if self.params.bypass.value() { 1.0 } else { 0.0 };
@@ -139,6 +140,7 @@ impl Plugin for AmbiMorph {
     fn reset(&mut self) {
         if let Some(engine) = &mut self.engine {
             engine.set_output_gain_db(self.params.output_gain.value());
+            engine.set_modulation_depth(self.params.modulation_depth.value());
             engine.reset();
         }
     }
@@ -156,7 +158,7 @@ impl Plugin for AmbiMorph {
         &mut self,
         buffer: &mut Buffer<'_>,
         _aux: &mut AuxiliaryBuffers<'_>,
-        _context: &mut impl ProcessContext<Self>,
+        context: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
         let Some(engine) = &mut self.engine else {
             return ProcessStatus::Normal;
@@ -205,6 +207,8 @@ impl Plugin for AmbiMorph {
                 requested == 0,
             );
         }
+        engine.set_host_tempo(context.transport().tempo.map(|bpm| bpm as f32));
+        engine.set_modulation_depth(self.params.modulation_depth.value());
         engine.set_output_gain_db(self.params.output_gain.value());
         let bypass = if self.params.bypass.value() { 1.0 } else { 0.0 };
         let step = 1.0 / (rate * 0.02);

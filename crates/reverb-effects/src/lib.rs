@@ -8,7 +8,7 @@ mod texture;
 mod time;
 pub use catalog::Effect;
 pub use filters::FilterKind;
-pub use texture::{StereoEffect, TEXTURE_IDS, Texture};
+pub use texture::{StereoEffect, StereoParameter, TEXTURE_IDS, Texture};
 
 pub const LIGHTWEIGHT: &[&str] = &[
     "allpass",

@@ -1,6 +1,7 @@
 //! Whole wet graph transition. The outer dry and gain paths remain single.
 //! Prepared graphs and their destruction are exclusively control-side work.
 use crate::chains::ChainAssignments;
+use crate::modulation::{ModulationConfig, Modulator, Target, offset};
 use crate::wet_fx::WetFx;
 use reverb_core::audio::{BusLayout, PrepareSpec};
 use reverb_core::freeze::{FreezeError, FreezeMode, FreezeSettings};
@@ -33,6 +34,7 @@ pub trait WetRouter: std::fmt::Debug + Send {
 pub struct PreparedWet {
     path: WetPath,
     fx: WetFx,
+    modulation: Option<Modulator>,
     router: Option<Box<dyn WetRouter>>,
     rate: f32,
     layout: BusLayout,
@@ -43,6 +45,7 @@ impl PreparedWet {
         Ok(Box::new(Self {
             path: WetPath::prepare(spec, config)?,
             fx: WetFx::default(),
+            modulation: None,
             router: None,
             rate: spec.sample_rate(),
             layout: spec.layout(),
@@ -53,14 +56,38 @@ impl PreparedWet {
         spec: PrepareSpec,
         chains: &ChainAssignments,
     ) -> Result<(), reverb_core::module::PrepareError> {
-        self.fx = WetFx::prepare(spec, chains)?;
+        self.fx = WetFx::prepare(spec, chains, &ModulationConfig::default())?;
+        self.modulation = None;
         Ok(())
+    }
+    /// Prepare the shared source bank and feed-forward FX together, off audio.
+    pub fn install_modulation(
+        &mut self,
+        spec: PrepareSpec,
+        chains: &ChainAssignments,
+        config: &ModulationConfig,
+    ) -> Result<(), String> {
+        if !self.matches_spec(spec) {
+            return Err("Modulation preparation spec mismatch".into());
+        }
+        let modulation = Modulator::prepare(config, chains, spec.sample_rate())?;
+        let fx = WetFx::prepare(spec, chains, config).map_err(|e| format!("Wet FX: {e:?}"))?;
+        self.fx = fx;
+        self.modulation = modulation;
+        Ok(())
+    }
+    fn set_tempo(&mut self, tempo: Option<f32>) {
+        if let Some(modulation) = &mut self.modulation {
+            modulation.set_tempo(tempo);
+        }
     }
     /// Control-side only; the installed router travels with the wet graph.
     pub fn install_router(&mut self, router: Box<dyn WetRouter>) {
         self.router = Some(router);
     }
-    fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+    fn process(&mut self, x: [f32; 2], depth: f32) -> [f32; 2] {
+        let frame = self.modulation.as_mut().map(|m| m.advance(x, depth));
+        let frame = frame.as_ref();
         // Only opt-in hybrid routes gate external excitation. The existing
         // algorithmic Freeze behaviour is unchanged. Existing FX/IR histories
         // continue to be clocked; FDN->IR continues filtering the held FDN.
@@ -70,7 +97,9 @@ impl PreparedWet {
         } else {
             x
         };
-        let pre = self.fx.pre(x);
+        let input_gain = (1.0 + offset(frame, Target::WetInput)).clamp(0.0, 2.0);
+        let x = x.map(|v| v * input_gain);
+        let pre = self.fx.pre(x, frame);
         let wet = if let Some(router) = &mut self.router {
             let input = self.path.prepare_input(pre);
             let wet = router.process(&mut self.path, input);
@@ -79,11 +108,24 @@ impl PreparedWet {
         } else {
             self.path.process(pre)
         };
-        self.fx.finish(x, wet)
+        let wet = self.fx.finish(x, wet, frame);
+        let width = (1.0 + offset(frame, Target::WetWidth)).clamp(0.0, 2.0);
+        let wet = if width == 1.0 {
+            wet
+        } else {
+            let mid = 0.5 * wet[0] + 0.5 * wet[1];
+            let side = (0.5 * wet[0] - 0.5 * wet[1]) * width;
+            [mid + side, mid - side]
+        };
+        let gain = (1.0 + offset(frame, Target::WetOutput)).clamp(0.0, 2.0);
+        wet.map(|v| v * gain)
     }
     fn reset(&mut self) {
         self.path.reset();
         self.fx.reset();
+        if let Some(modulation) = &mut self.modulation {
+            modulation.reset();
+        }
         if let Some(router) = &mut self.router {
             router.reset();
         }
@@ -105,6 +147,7 @@ impl PreparedWet {
     }
     fn memory_bytes(&self) -> usize {
         self.fx.memory_bytes()
+            + self.modulation.as_ref().map_or(0, Modulator::memory_bytes)
             + self.path.chain_memory_bytes()
             + self.router.as_ref().map_or(0, |r| r.buffer_bytes())
     }
@@ -246,12 +289,19 @@ impl WetTransition {
         self.remaining = 0;
         self.pristine = true;
     }
-    pub(crate) fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
+    pub(crate) fn set_tempo(&mut self, tempo: Option<f32>) {
+        self.active.set_tempo(tempo);
+        if let Some(old) = &mut self.old {
+            old.set_tempo(tempo);
+        }
+    }
+    pub(crate) fn process(&mut self, x: [f32; 2], depth: f32) -> [f32; 2] {
         if self.remaining == 0 {
             if self.pristine
                 && x == [0.0; 2]
                 && self.active.router.is_none()
                 && self.active.fx.is_empty()
+                && self.active.modulation.is_none()
                 && self.active.path.active_modules() == 0
                 && !self.active.path.freeze_active()
                 && !self.active.path.chain_transition_active()
@@ -259,7 +309,7 @@ impl WetTransition {
                 return [0.0; 2];
             }
             self.pristine = false;
-            return self.active.process(x);
+            return self.active.process(x, depth);
         }
         let t = if self.hold == 0 {
             1.0 - self.remaining as f32 / self.total as f32
@@ -281,8 +331,8 @@ impl WetTransition {
         } else {
             x.map(|v| v * (1.0 - t))
         };
-        let a = old.process(old_input);
-        let b = self.active.process(x);
+        let a = old.process(old_input, depth);
+        let b = self.active.process(x, depth);
         std::array::from_fn(|i| a[i] * (1.0 - old_t) + b[i] * t)
     }
 }

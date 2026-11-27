@@ -6,6 +6,7 @@ use reverb_presets::Settings;
 pub enum HostParam {
     OutputGain,
     Bypass,
+    ModulationDepth,
 }
 
 /// Automation gesture steps. The wrapper forwards them to the host's
@@ -15,6 +16,7 @@ pub enum HostRequest {
     Begin(HostParam),
     SetOutputGain(f32),
     SetBypass(bool),
+    SetModulationDepth(f32),
     End(HostParam),
 }
 

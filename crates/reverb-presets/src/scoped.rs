@@ -3,6 +3,7 @@ use reverb_core::audio::PrepareSpec;
 use reverb_core::decay::DecayCurve;
 use reverb_core::spatial::SpatialConfig;
 use reverb_engine::chains::{ChainDefinition, EffectSlot};
+use reverb_engine::modulation::ModulationConfig;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -15,6 +16,7 @@ pub enum Scope {
     Decay,
     Spatial,
     Hybrid,
+    Modulation,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -27,6 +29,7 @@ enum Payload {
     Decay(DecayCurve),
     Spatial(Box<SpatialConfig>),
     Hybrid(Option<std::sync::Arc<reverb_hybrid::preview::PreviewConfig>>),
+    Modulation(ModulationConfig),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -71,6 +74,7 @@ impl Preset {
             ),
             Scope::Decay => Payload::Decay(settings.decay.clone()),
             Scope::Spatial => Payload::Spatial(Box::new(settings.spatial.clone())),
+            Scope::Modulation => Payload::Modulation(settings.modulation.clone()),
             Scope::Hybrid => {
                 if settings.hybrid.as_ref().is_some_and(|c| !c.embed_in_state) {
                     return Err(
@@ -95,6 +99,7 @@ impl Preset {
             Payload::Decay(_) => Scope::Decay,
             Payload::Spatial(_) => Scope::Spatial,
             Payload::Hybrid(_) => Scope::Hybrid,
+            Payload::Modulation(_) => Scope::Modulation,
         }
     }
     pub fn to_json(&self) -> Result<String, String> {
@@ -139,6 +144,7 @@ impl Preset {
             Payload::Decay(v) => next.decay = v.clone(),
             Payload::Spatial(v) => next.spatial = v.as_ref().clone(),
             Payload::Hybrid(v) => next.hybrid = v.clone(),
+            Payload::Modulation(v) => next.modulation = v.clone(),
         }
         drop(next.prepare(spec)?);
         Ok(next)

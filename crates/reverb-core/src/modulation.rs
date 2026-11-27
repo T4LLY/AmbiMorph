@@ -1,9 +1,8 @@
-//! Experimental source primitives. Routing/target safety and host sync are
-//! deliberately separate from source generation. No unused source is ticked
-//! by the network; time-varying feedback is not certified in this phase.
+//! Source primitives; shared routing and target safety live in reverb-engine.
 use crate::delay::Random;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Waveform {
     Sine,
     Triangle,
@@ -65,7 +64,10 @@ impl Source {
 
     /// Supply host tempo explicitly; no assumption about transport position.
     pub fn set_tempo(&mut self, bpm: f32, beats_per_cycle: f32) -> bool {
-        let hz = bpm / (60.0 * beats_per_cycle);
+        self.set_rate(bpm / (60.0 * beats_per_cycle))
+    }
+
+    pub fn set_rate(&mut self, hz: f32) -> bool {
         if !(0.001..=20.0).contains(&hz) || hz * 2.0 > self.control_hz {
             return false;
         }

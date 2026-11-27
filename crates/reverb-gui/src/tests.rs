@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 struct Host {
     settings: Settings,
     gain: f32,
+    modulation_depth: f32,
     bypass: bool,
     freeze: u32,
     measure: bool,
@@ -19,6 +20,7 @@ impl Host {
         Self {
             settings: Settings::default(),
             gain: 0.0,
+            modulation_depth: 100.0,
             bypass: false,
             freeze: 0,
             measure: true,
@@ -51,6 +53,7 @@ fn frame(
         spec,
         active: true,
         gain: host.gain,
+        modulation_depth: host.modulation_depth,
         bypass: host.bypass,
         host_control: true,
         message: "Settings applied.",
@@ -80,6 +83,7 @@ fn frame(
         match request {
             HostRequest::SetOutputGain(v) => host.gain = *v,
             HostRequest::SetBypass(v) => host.bypass = *v,
+            HostRequest::SetModulationDepth(v) => host.modulation_depth = *v,
             HostRequest::Begin(_) | HostRequest::End(_) => {}
         }
     }
@@ -161,6 +165,7 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
         spec,
         active: true,
         gain: 0.0,
+        modulation_depth: 100.0,
         bypass: false,
         host_control: true,
         message: "",

@@ -147,6 +147,8 @@ Attack/Bloom/Tail Shapeは残響構造自体の応答を設計する。Immediate
 
 Sine、Triangle、Sample & Hold、Smooth Random、Random Walk、Envelope Follower、Multi-LFO、Host Sync。共通ソースから複数ターゲットへ有界な深さで接続。低速制御レート＋補間を基本とし、必要な分数遅延等はサンプル単位で処理。直交回転は直交性を保持するパラメーター化を利用。分数遅延の補間誤差や時間変調によるエネルギー変化を評価する。未使用ソースの演算を省略。ホスト停止・テンポ不明・Seedの再現条件は仕様レビュー対象。
 
+v0.1.15の試聴候補は帰還外に限定した共通変調、実装済みのステレオFXパラメーター、ホストMaster Depth、Modulationプリセットを接続する。候補の数値、テンポフォールバック、位置指定、未承認事項は `phase-9-status.md` に記録し、製品仕様の承認・計測の完了とは区別する。
+
 ### 8. State transitions and realtime architecture
 
 | 変更 | 遷移 |

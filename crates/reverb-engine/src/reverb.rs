@@ -1,14 +1,18 @@
+use crate::handoff::AudioHandoff;
+use crate::transition::{PreparedWet, WetTransition};
 use reverb_core::audio::{BusLayout, PrepareSpec};
-use reverb_core::wet::{WetConfig, WetError, WetPath};
+use reverb_core::network::Network;
+use reverb_core::wet::{WetConfig, WetError};
 use reverb_parameters::{DEFAULT_SMOOTHING_MS, ScalarId};
 
 use crate::PassThrough;
 
-/// Fixed prepared reverb. Parameterized construction is independent of host
-/// and GUI. No callback-time allocation or graph replacement.
+/// Prepared reverb with independent dry path and bounded wet graph transitions.
+/// Construction and graph reclamation remain independent of host and GUI.
 #[derive(Debug)]
 pub struct Reverb {
-    wet: WetPath,
+    wet: WetTransition,
+    pending_retirement: Option<Box<PreparedWet>>,
     output: PassThrough,
     layout: BusLayout,
     rate: f32,
@@ -38,7 +42,8 @@ impl Reverb {
         )
         .map_err(|_| WetError::InvalidParameter)?;
         Ok(Self {
-            wet: WetPath::prepare(spec, config)?,
+            wet: WetTransition::new(PreparedWet::prepare(spec, config)?),
+            pending_retirement: None,
             output: PassThrough::new(output_spec),
             layout: spec.layout(),
             rate: spec.sample_rate(),
@@ -72,10 +77,54 @@ impl Reverb {
     }
 
     pub fn compensation(&self) -> f32 {
-        self.wet.compensation()
+        self.wet.network().compensation()
     }
     pub fn faulted(&self) -> bool {
-        self.wet.faulted()
+        self.wet.network().faulted()
+    }
+
+    pub fn network(&self) -> &Network {
+        self.wet.network()
+    }
+    pub fn network_mut(&mut self) -> &mut Network {
+        self.wet.network_mut()
+    }
+
+    /// Called on the audio thread at a block boundary. If the retirement slot
+    /// is full, retain the old graph and defer the next change. Latest pending
+    /// work remains control-owned until a slot is available.
+    pub fn service_graph(&mut self, channel: &mut AudioHandoff<PreparedWet>, samples: u32) -> bool {
+        if let Some(old) = self
+            .pending_retirement
+            .take()
+            .or_else(|| self.wet.reclaim())
+            && let Err(old) = channel.try_retire(old)
+        {
+            self.pending_retirement = Some(old);
+            return false;
+        }
+        if self.wet.occupied() || !channel.retirement_available() {
+            return false;
+        }
+        let mut next = channel.take_latest();
+        let changed = self.wet.replace(&mut next, samples);
+        if let Some(rejected) = next
+            && let Err(rejected) = channel.try_retire(rejected)
+        {
+            self.pending_retirement = Some(rejected);
+        }
+        changed
+    }
+
+    /// Explicit ownership exchange for callers that already manage the queue.
+    pub fn replace_wet(&mut self, next: &mut Option<Box<PreparedWet>>, samples: u32) -> bool {
+        self.pending_retirement.is_none() && self.wet.replace(next, samples)
+    }
+
+    pub fn reclaim_wet(&mut self) -> Option<Box<PreparedWet>> {
+        self.pending_retirement
+            .take()
+            .or_else(|| self.wet.reclaim())
     }
 
     pub fn process_frame(&mut self, left: f32, right: f32) -> [f32; 2] {

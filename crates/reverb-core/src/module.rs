@@ -14,6 +14,10 @@ pub enum GainEvidence {
     Unverified,
     // A bound is valid only for the certified configuration and signal class.
     FixedLinearL2 { upper_bound: f32 },
+    // Pointwise |y| <= |x|, with no stored signal energy.
+    SampleContractive,
+    // A uniform induced L2 bound for the full time-varying operator.
+    TimeVaryingL2 { upper_bound: f32 },
     OtherVerifiedCondition { condition_id: &'static str },
 }
 

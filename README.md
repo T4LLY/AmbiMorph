@@ -1,13 +1,13 @@
 # AmbiMorph
 
-Lightweight semi-modular algorithmic reverb. Current development version: 0.1.1.
+Lightweight semi-modular algorithmic reverb. Current development version: 0.1.2.
 
-Phase 2 is a fixed-configuration reverb preview, not a finished product.
+Phase 3 adds experimental semi-modular DSP APIs, not a finished product.
 The VST3 audition uses Matrix, 8 lines, 3 s decay and 30% wet, with Output Gain
 as the existing host parameter. All nine network configurations are available
-through the independent prepared DSP API. Configuration editing, graph
-transitions, Freeze and feedback FX remain pending. See `phase-2-status.md`
-in the OpenSpec change for the experimental choices and remaining gates.
+through the independent prepared DSP API. Prepared feedback chains, bounded graph transitions and restricted Freeze are
+available to DSP tests; the VST3 editor remains a fixed audition. See
+`phase-2-status.md` and `phase-3-status.md` for the remaining gates.
 
 ## Windows x64 development
 

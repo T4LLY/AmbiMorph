@@ -49,14 +49,17 @@ impl Coeff {
                 )
             }
         };
-        let result = Self {
-            b: b.map(|v| v / d[0]),
-            a: d.map(|v| v / d[0]),
-        };
+        Self::from_raw(b, d)
+    }
+
+    fn from_raw(b: [f64; 3], a: [f64; 3]) -> Option<Self> {
+        if !a[0].is_finite() || a[0] == 0.0 {
+            return None;
+        }
         // Validate actual f32 coefficients used by runtime, not ideal f64.
         let result = Self {
-            b: result.b.map(|v| f64::from(v as f32)),
-            a: result.a.map(|v| f64::from(v as f32)),
+            b: b.map(|v| f64::from((v / a[0]) as f32)),
+            a: a.map(|v| f64::from((v / a[0]) as f32)),
         };
         if result.b.iter().chain(&result.a).all(|v| v.is_finite())
             && result.a[2].abs() < 1.0
@@ -104,7 +107,7 @@ impl Coeff {
         if min_d <= 0.0 || !max_n.is_finite() {
             return None;
         }
-        let mut hi = max_n / min_d;
+        let mut hi = (max_n / min_d).max(1.0);
         let mut lo = 0.0;
         let poly = |v: [f64; 3]| {
             [
@@ -115,20 +118,33 @@ impl Coeff {
         };
         let d = poly(self.a);
         let n = poly(self.b);
-        for _ in 0..64 {
-            let m = (lo + hi) * 0.5;
+        let certified = |m: f64| {
             let [c, b, a] = std::array::from_fn(|i| m * d[i] - n[i]);
             let eval = |x: f64| (a * x + b) * x + c;
             let mut min = eval(-1.0).min(eval(1.0));
             if a > 0.0 {
                 min = min.min(eval((-b / (2.0 * a)).clamp(-1.0, 1.0)));
             }
-            // Rounding margin for polynomial cancellation near DC/Nyquist.
             let margin = 64.0
                 * f64::EPSILON
                 * (m * d.iter().map(|v| v.abs()).sum::<f64>()
                     + n.iter().map(|v| v.abs()).sum::<f64>());
-            if min >= margin {
+            min.is_finite() && min >= margin
+        };
+        // The starting ratio itself must also pass the rounding-margin test.
+        // A finite frequency grid is not a substitute for this check.
+        for _ in 0..48 {
+            if certified(hi) {
+                break;
+            }
+            hi *= 2.0;
+        }
+        if !certified(hi) {
+            return None;
+        }
+        for _ in 0..64 {
+            let m = (lo + hi) * 0.5;
+            if certified(m) {
                 hi = m;
             } else {
                 lo = m;
@@ -167,5 +183,36 @@ impl Biquad {
             }
         }
         y
+    }
+}
+
+/// Stable, fixed linear section for feedback modules. All callers share the
+/// same quantized coefficient validation, frequency-wide bound and DSP state.
+#[derive(Debug)]
+pub struct FixedBiquad {
+    filter: Biquad,
+    upper_bound: f32,
+}
+
+impl FixedBiquad {
+    pub fn prepare(b: [f64; 3], a: [f64; 3]) -> Option<Self> {
+        let coeff = Coeff::from_raw(b, a)?;
+        let upper_bound = (coeff.upper_bound()? * (1.0 + 1e-6)) as f32;
+        if !upper_bound.is_finite() {
+            return None;
+        }
+        Some(Self {
+            filter: Biquad::new(coeff),
+            upper_bound,
+        })
+    }
+    pub fn upper_bound(&self) -> f32 {
+        self.upper_bound
+    }
+    pub fn reset(&mut self) {
+        self.filter.reset();
+    }
+    pub fn process(&mut self, x: f32) -> f32 {
+        self.filter.tick(x)
     }
 }

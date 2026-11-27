@@ -89,3 +89,68 @@ fn prepared_reverb_callback_does_not_allocate_or_free() {
         assert_eq!(OPERATIONS.with(Cell::get), 0);
     }
 }
+
+#[test]
+fn graph_handoff_and_reclamation_do_not_allocate_or_free_on_audio() {
+    use reverb_engine::{
+        Reverb, handoff::ownership_channel, preview::preview_config, transition::PreparedWet,
+    };
+    use reverb_parameters::{DelayLines, DiffusionEngine};
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let cfg = preview_config(spec, DelayLines::Eight, DiffusionEngine::Matrix).unwrap();
+    let other = preview_config(spec, DelayLines::Four, DiffusionEngine::AllPass).unwrap();
+    let mut engine = Reverb::prepare(spec, &cfg, 30.0).unwrap();
+    let (mut control, mut audio) = ownership_channel();
+    control.submit_latest(PreparedWet::prepare(spec, &other).unwrap());
+    OPERATIONS.with(|counter| counter.set(0));
+    TRACKING.with(|flag| flag.set(true));
+    assert!(engine.service_graph(&mut audio, 128));
+    for _ in 0..512 {
+        black_box(engine.process_frame(0.25, -0.25));
+    }
+    assert!(!engine.service_graph(&mut audio, 128));
+    TRACKING.with(|flag| flag.set(false));
+    assert_eq!(OPERATIONS.with(Cell::get), 0);
+    assert!(control.reclaim().is_some());
+}
+
+#[test]
+fn chain_handoff_with_block_effect_does_not_allocate_or_free_on_audio() {
+    use reverb_core::chain::{ModuleSlot, PreparedChain};
+    use reverb_effects::Effect;
+    use reverb_engine::{
+        Reverb, chains::ChainEdit, handoff::ownership_channel, preview::preview_config,
+    };
+    use reverb_parameters::{DelayLines, DiffusionEngine};
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let cfg = preview_config(spec, DelayLines::Eight, DiffusionEngine::Matrix).unwrap();
+    let mut engine = Reverb::prepare(spec, &cfg, 30.0).unwrap();
+    let effect = Effect::SpectralBlur {
+        block: 128,
+        radius: 4,
+    };
+    let chain = PreparedChain::prepare(
+        spec,
+        &[ModuleSlot {
+            definition: &effect,
+            mix: 1.0,
+            bypass: false,
+        }],
+        1.0,
+        false,
+    )
+    .unwrap();
+    let (mut control, mut audio) = ownership_channel();
+    let mut edit = ChainEdit::new(0);
+    control.submit_latest(Box::new(chain));
+    OPERATIONS.with(|counter| counter.set(0));
+    TRACKING.with(|flag| flag.set(true));
+    assert!(edit.service(engine.network_mut(), &mut audio, 240));
+    for _ in 0..8192 {
+        black_box(engine.process_frame(0.25, -0.25));
+    }
+    assert!(!edit.service(engine.network_mut(), &mut audio, 240));
+    TRACKING.with(|flag| flag.set(false));
+    assert_eq!(OPERATIONS.with(Cell::get), 0);
+    assert!(control.reclaim().is_some());
+}

@@ -1,6 +1,7 @@
 //! Only the prepared engine has runtime state. Fixed transforms are lossless
 //! when decay is disabled; no arbitrary random feedback matrices are used.
 use crate::delay::{Delay, MAX_LINES, Random};
+use crate::mix_kernel::MixKernel;
 
 #[derive(Clone, Debug)]
 pub enum DiffusionConfig {
@@ -48,14 +49,7 @@ enum Engine {
 }
 
 #[derive(Debug)]
-pub(crate) struct Diffuser(Engine);
-
-pub(crate) fn householder(x: &mut [f32]) {
-    let correction = 2.0 * x.iter().sum::<f32>() / x.len() as f32;
-    for value in x {
-        *value -= correction;
-    }
-}
+pub(crate) struct Diffuser(Engine, MixKernel);
 
 pub(crate) fn amplitude_loss(samples: usize, rate: f32, rt60: f32) -> f32 {
     10.0_f32.powf(-3.0 * samples as f32 / (rate * rt60))
@@ -112,28 +106,39 @@ impl Diffuser {
                 )
             }
         };
-        Some(Self(engine))
+        Some(Self(engine, MixKernel::detect()))
     }
 
     pub(crate) fn process(&mut self, x: &mut [f32]) {
         match &mut self.0 {
-            Engine::Matrix => householder(x),
+            Engine::Matrix => self.1.mix(x),
             Engine::AllPass(filters) => {
                 for (v, f) in x.iter_mut().zip(filters) {
                     *v = f.tick(*v);
                 }
-                householder(x);
+                self.1.mix(x);
             }
             Engine::Scattering(stages) => {
-                householder(x);
+                self.1.mix(x);
                 for stage in stages {
                     for (i, v) in x.iter_mut().enumerate() {
                         *v = stage.delays[i].tick(*v) * stage.gains[i] * stage.signs[i];
                     }
-                    householder(x);
+                    self.1.mix(x);
                 }
             }
         }
+    }
+
+    pub(crate) fn kernel(&self) -> MixKernel {
+        self.1
+    }
+    pub(crate) fn force_scalar(&mut self, scalar: bool) {
+        self.1 = if scalar {
+            MixKernel::Scalar
+        } else {
+            MixKernel::detect()
+        };
     }
 
     pub(crate) fn reset(&mut self) {

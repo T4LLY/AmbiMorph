@@ -1,4 +1,12 @@
-//! Approved module catalogue; this is not a registry of executable effects yet.
+//! Approved catalogue and experimental prepared effect implementations.
+mod block;
+mod catalog;
+mod effect;
+mod filters;
+mod moving;
+mod time;
+pub use catalog::Effect;
+pub use filters::FilterKind;
 
 pub const LIGHTWEIGHT: &[&str] = &[
     "allpass",

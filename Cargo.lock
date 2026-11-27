@@ -1696,7 +1696,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-benchmarks"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "reverb-core",
  "reverb-engine",
@@ -1705,14 +1705,14 @@ dependencies = [
 
 [[package]]
 name = "reverb-core"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "reverb-parameters",
 ]
 
 [[package]]
 name = "reverb-effects"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "reverb-core",
  "reverb-parameters",
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-engine"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "reverb-core",
  "reverb-effects",
@@ -1729,18 +1729,18 @@ dependencies = [
 
 [[package]]
 name = "reverb-gui"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "egui",
 ]
 
 [[package]]
 name = "reverb-parameters"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "reverb-plugin"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "egui",
  "nice-plug",
@@ -1753,7 +1753,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-presets"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "reverb-parameters",
  "serde",

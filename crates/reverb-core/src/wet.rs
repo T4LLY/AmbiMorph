@@ -70,6 +70,13 @@ impl WetPath {
         })
     }
 
+    pub fn network(&self) -> &Network {
+        &self.network
+    }
+    pub fn network_mut(&mut self) -> &mut Network {
+        &mut self.network
+    }
+
     pub fn reset(&mut self) {
         self.network.reset();
         self.reflections.reset();

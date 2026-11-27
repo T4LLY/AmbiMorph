@@ -1,13 +1,17 @@
 pub mod audio;
-mod biquad;
+pub mod biquad;
+pub mod chain;
 pub mod decay;
 pub mod delay;
 pub mod diffusion;
 pub mod eq;
+pub mod freeze;
+pub mod mix_kernel;
 pub mod modulation;
 pub mod module;
 pub mod network;
 pub mod reflections;
 pub mod spatial;
+pub mod stability;
 pub mod temporal;
 pub mod wet;

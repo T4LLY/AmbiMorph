@@ -3,8 +3,8 @@ use reverb_engine::PassThrough;
 
 /// Offline impulse smoke test; not an RT60 or reverb-quality measurement.
 pub fn dry_impulse(sample_rate: f32, frames: usize, layout: BusLayout) -> Vec<[f32; 2]> {
-    let spec = PrepareSpec::new(sample_rate, frames.max(1), layout)
-        .expect("valid test configuration");
+    let spec =
+        PrepareSpec::new(sample_rate, frames.max(1), layout).expect("valid test configuration");
     let mut engine = PassThrough::new(spec);
     (0..frames)
         .map(|i| engine.process_frame(if i == 0 { 1.0 } else { 0.0 }, 0.0))

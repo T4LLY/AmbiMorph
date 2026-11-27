@@ -8,3 +8,4 @@ publish = false
 [dependencies]
 reverb-core.workspace = true
 reverb-engine.workspace = true
+reverb-parameters.workspace = true

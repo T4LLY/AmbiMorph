@@ -277,7 +277,10 @@ mod tests {
     #[test]
     fn rejects_invalid_values() {
         let spec = ScalarId::OutputGain.spec();
-        assert_eq!(spec.validate(f32::NAN, 48_000.0), Err(ValueError::NonFinite));
+        assert_eq!(
+            spec.validate(f32::NAN, 48_000.0),
+            Err(ValueError::NonFinite)
+        );
         assert_eq!(spec.validate(13.0, 48_000.0), Err(ValueError::OutOfRange));
         assert_eq!(spec.validate(0.0, 0.0), Err(ValueError::InvalidSampleRate));
     }

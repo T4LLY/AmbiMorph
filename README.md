@@ -1,10 +1,13 @@
 # AmbiMorph
 
-Lightweight semi-modular algorithmic reverb. Initial development version: 0.1.0.
+Lightweight semi-modular algorithmic reverb. Current development version: 0.1.1.
 
-Phase 1 is a foundation and host-connection smoke test, not a finished reverb.
-The plugin passes the dry signal through and exposes Output Gain only. All DSP
-algorithms and final product features remain governed by OpenSpec.
+Phase 2 is a fixed-configuration reverb preview, not a finished product.
+The VST3 audition uses Matrix, 8 lines, 3 s decay and 30% wet, with Output Gain
+as the existing host parameter. All nine network configurations are available
+through the independent prepared DSP API. Configuration editing, graph
+transitions, Freeze and feedback FX remain pending. See `phase-2-status.md`
+in the OpenSpec change for the experimental choices and remaining gates.
 
 ## Windows x64 development
 
@@ -27,8 +30,8 @@ cargo run --locked --release -p reverb-benchmarks
 ```
 
 The VST3 bundle is created in `artifacts/AmbiMorph.vst3`. Copy the bundle to a DAW
-VST3 scan directory for the smoke test. Verify stereo and mono-to-stereo signal
-routing, unity at 0 dB, gain automation, parameter state recall, GUI open/close,
+VST3 scan directory for the audition test. Verify stereo and mono-to-stereo signal
+routing, audible reverb, gain automation, parameter state recall, GUI open/close,
 and zero reported latency. Check actual Windows x64 build and DAW behavior;
 this patch does not claim those tests have passed. Vendor name is provisional;
 URL/email and distribution metadata require confirmation before release.

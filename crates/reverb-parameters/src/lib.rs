@@ -1,6 +1,6 @@
 mod scalar;
 
-pub use scalar::{ParameterSpec, ScalarId, Unit, ValueError, SCALARS};
+pub use scalar::{ParameterSpec, SCALARS, ScalarId, Unit, ValueError};
 
 pub const MAX_CHAINS: usize = 16;
 pub const MAX_MODULES_PER_CHAIN: usize = 16;

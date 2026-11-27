@@ -5,7 +5,9 @@ use std::sync::Arc;
 
 use nice_plug::prelude::*;
 use reverb_core::audio::{BusLayout, PrepareSpec};
-use reverb_engine::PassThrough;
+use reverb_engine::Reverb;
+use reverb_engine::preview::preview_config;
+use reverb_parameters::{DelayLines, DiffusionEngine, ScalarId};
 
 use editor::FoundationEditor;
 use parameters::HostParameters;
@@ -13,7 +15,7 @@ use parameters::HostParameters;
 #[derive(Default)]
 struct AmbiMorph {
     params: Arc<HostParameters>,
-    engine: Option<PassThrough>,
+    engine: Option<Reverb>,
 }
 
 impl Plugin for AmbiMorph {
@@ -67,7 +69,16 @@ impl Plugin for AmbiMorph {
         else {
             return false;
         };
-        let mut engine = PassThrough::new(spec);
+        let Ok(config) = preview_config(spec, DelayLines::default(), DiffusionEngine::default())
+        else {
+            return false;
+        };
+        let Some(mix) = ScalarId::Mix.spec().default else {
+            return false;
+        };
+        let Ok(mut engine) = Reverb::prepare(spec, &config, mix) else {
+            return false;
+        };
         engine.set_output_gain_db(self.params.output_gain.value());
         engine.reset();
         self.engine = Some(engine);

@@ -70,21 +70,18 @@ mod tests {
 
     #[test]
     fn passthrough_preserves_stereo_and_duplicates_mono() {
-        let mut stereo = PassThrough::new(
-            PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap(),
-        );
-        let mut mono = PassThrough::new(
-            PrepareSpec::new(48_000.0, 128, BusLayout::MonoToStereo).unwrap(),
-        );
+        let mut stereo =
+            PassThrough::new(PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap());
+        let mut mono =
+            PassThrough::new(PrepareSpec::new(48_000.0, 128, BusLayout::MonoToStereo).unwrap());
         assert_eq!(stereo.process_frame(0.25, -0.5), [0.25, -0.5]);
         assert_eq!(mono.process_frame(0.25, -0.5), [0.25, 0.25]);
     }
 
     #[test]
     fn gain_reaches_target_and_ignores_nonfinite_values() {
-        let mut engine = PassThrough::new(
-            PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap(),
-        );
+        let mut engine =
+            PassThrough::new(PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap());
         engine.set_output_gain_db(-20.0);
         let first = engine.process_frame(1.0, 1.0)[0];
         assert!(first < 1.0 && first > 0.1);

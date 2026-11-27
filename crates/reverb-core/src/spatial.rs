@@ -2,7 +2,8 @@
 //! independent editing; normalization never changes the stored configuration.
 use crate::delay::{MAX_LINES, Random};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct SpatialConfig {
     pub input: [[f32; 2]; MAX_LINES],
     pub output: [[f32; 2]; MAX_LINES],

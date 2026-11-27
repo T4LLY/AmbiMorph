@@ -2,7 +2,8 @@
 use crate::filters::FilterKind;
 use reverb_core::module::{ModuleParameter, ParameterKind};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
 pub enum Effect {
     AllPass {
         samples: usize,

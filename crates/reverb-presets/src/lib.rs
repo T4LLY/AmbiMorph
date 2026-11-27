@@ -1,4 +1,10 @@
-//! Phase 1 JSON smoke format only. Not the final product preset format.
+//! Versioned product settings and legacy foundation gain format.
+mod factory;
+mod scoped;
+mod settings;
+pub use factory::{AUDITION_NAMES, audition};
+pub use scoped::{History, Preset, Scope};
+pub use settings::{NetworkSettings, Reflections, Settings};
 
 use reverb_parameters::ScalarId;
 use serde::{Deserialize, Serialize};

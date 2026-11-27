@@ -1,13 +1,14 @@
 # AmbiMorph
 
-Lightweight semi-modular algorithmic reverb. Current development version: 0.1.2.
+Lightweight semi-modular algorithmic reverb. Current development version: 0.1.3.
 
-Phase 3 adds experimental semi-modular DSP APIs, not a finished product.
-The VST3 audition uses Matrix, 8 lines, 3 s decay and 30% wet, with Output Gain
-as the existing host parameter. All nine network configurations are available
-through the independent prepared DSP API. Prepared feedback chains, bounded graph transitions and restricted Freeze are
-available to DSP tests; the VST3 editor remains a fixed audition. See
-`phase-2-status.md` and `phase-3-status.md` for the remaining gates.
+Phase 4 connects the seven-page editor to the prepared DSP, including editable
+network, decay, spatial and lightweight feedback-chain settings. Use Apply to
+validate and submit a draft. The control worker prepares changes and returns
+retired state off the audio callback. JSON graph presets, partial loads and
+history are available; audition presets remain candidates. Output gain and
+bypass are host-owned parameters. See `phase-4-status.md` for outstanding
+product and validation gates; this is not a finished release.
 
 ## Windows x64 development
 

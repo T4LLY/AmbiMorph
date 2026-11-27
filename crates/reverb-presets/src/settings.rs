@@ -1,0 +1,246 @@
+//! Persisted control-side settings. No runtime DSP buffers or host objects.
+use reverb_core::audio::PrepareSpec;
+use reverb_core::decay::DecayCurve;
+use reverb_core::delay::{DelayPlan, Distribution, MAX_LINES};
+use reverb_core::diffusion::DiffusionConfig;
+use reverb_core::module::ModuleDefinition;
+use reverb_core::reflections::{ReflectionConfig, first_order_images, multi_taps};
+use reverb_core::spatial::SpatialConfig;
+use reverb_engine::chains::ChainAssignments;
+use reverb_engine::live::{PreparedUpdate, UpdateKind};
+use reverb_engine::preview::preview_config;
+use reverb_engine::transition::PreparedWet;
+use reverb_parameters::{DelayLines, DiffusionEngine, MAX_CHAINS, MAX_MODULES_PER_CHAIN, ScalarId};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkSettings {
+    pub lines: DelayLines,
+    pub engine: DiffusionEngine,
+    pub generator_version: u32,
+    pub delays: DelayPlan,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Reflections {
+    Off,
+    MultiTap,
+    Geometric,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Settings {
+    schema_version: u32,
+    pub network: NetworkSettings,
+    pub decay: DecayCurve,
+    pub spatial: SpatialConfig,
+    pub chains: ChainAssignments,
+    pub pre_delay_ms: f32,
+    pub input_gain_db: f32,
+    pub mix: f32,
+    pub reflections: Reflections,
+    pub late_send: f32,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            schema_version: 2,
+            network: NetworkSettings {
+                lines: DelayLines::Eight,
+                engine: DiffusionEngine::Matrix,
+                generator_version: DelayPlan::GENERATOR_VERSION,
+                delays: DelayPlan {
+                    seed: 42,
+                    size: 1.0,
+                    center_ms: 37.0,
+                    spread: 0.85,
+                    regularity: 0.35,
+                    distribution: Distribution::Logarithmic,
+                    manual_ms: [None; MAX_LINES],
+                    locked: [false; MAX_LINES],
+                },
+            },
+            decay: DecayCurve::flat(3.0),
+            spatial: SpatialConfig::seeded(42, 1.0),
+            chains: ChainAssignments::default(),
+            pre_delay_ms: 0.0,
+            input_gain_db: 0.0,
+            mix: 30.0,
+            reflections: Reflections::Off,
+            late_send: 0.0,
+        }
+    }
+}
+
+impl NetworkSettings {
+    pub fn resolved_plan(&self, rate: f32) -> Result<DelayPlan, String> {
+        if self.generator_version != DelayPlan::GENERATOR_VERSION {
+            return Err("Unsupported delay generator version".into());
+        }
+        let mut plan = self.delays.clone();
+        for (lock, manual) in plan.locked.iter_mut().zip(plan.manual_ms) {
+            *lock |= manual.is_some();
+        }
+        plan.regenerate(rate, self.lines)
+            .map_err(|e| format!("Delay: {e:?}"))?;
+        plan.locked = self.delays.locked;
+        Ok(plan)
+    }
+
+    pub fn regenerate(&mut self, rate: f32) -> Result<(), String> {
+        self.delays
+            .regenerate(rate, self.lines)
+            .map_err(|e| format!("Delay: {e:?}"))?;
+        Ok(())
+    }
+}
+
+impl Settings {
+    pub fn prepare_update(
+        &self,
+        previous: &Self,
+        spec: PrepareSpec,
+    ) -> Result<Box<PreparedUpdate>, String> {
+        let mut base = self.clone();
+        base.mix = previous.mix;
+        base.chains = previous.chains.clone();
+        let kind = if &base != previous {
+            UpdateKind::Graph(Some(self.prepare(spec)?))
+        } else if self.chains != previous.chains {
+            // Validate the whole candidate before committing any line edit.
+            drop(self.prepare(spec)?);
+            let mut chains = Box::new(std::array::from_fn(|_| None));
+            for (i, prepared) in chains
+                .iter_mut()
+                .enumerate()
+                .take(self.network.lines.count())
+            {
+                let before =
+                    previous.chains.lines[i].and_then(|c| previous.chains.definitions.get(c));
+                let after = self.chains.lines[i].and_then(|c| self.chains.definitions.get(c));
+                if before != after {
+                    *prepared = Some(Box::new(
+                        self.chains
+                            .prepare_line(spec, i)
+                            .map_err(|e| format!("FX chain: {e:?}"))?,
+                    ));
+                }
+            }
+            UpdateKind::Chains(chains)
+        } else {
+            ScalarId::Mix
+                .spec()
+                .validate(self.mix, spec.sample_rate())
+                .map_err(|e| format!("Mix: {e:?}"))?;
+            UpdateKind::Mix
+        };
+        Ok(Box::new(PreparedUpdate {
+            kind,
+            mix: self.mix,
+            applied: false,
+        }))
+    }
+
+    /// Validation and preparation must never be called from process().
+    /// Existing experimental generators are deliberately not final room models.
+    pub fn prepare(&self, spec: PrepareSpec) -> Result<Box<PreparedWet>, String> {
+        if self.schema_version != 2 {
+            return Err("Unsupported settings schema".into());
+        }
+        let rate = spec.sample_rate();
+        for (id, value) in [
+            (ScalarId::Mix, self.mix),
+            (ScalarId::PreDelay, self.pre_delay_ms),
+            (ScalarId::InputGain, self.input_gain_db),
+        ] {
+            id.spec()
+                .validate(value, rate)
+                .map_err(|e| format!("{}: {e:?}", id.spec().name))?;
+        }
+        if self.chains.definitions.len() > MAX_CHAINS
+            || !(0.0..=1.0).contains(&self.late_send)
+            || self
+                .chains
+                .lines
+                .iter()
+                .flatten()
+                .any(|&i| i >= self.chains.definitions.len())
+        {
+            return Err("Invalid chain assignment or late send".into());
+        }
+        for chain in &self.chains.definitions {
+            if chain.modules.len() > MAX_MODULES_PER_CHAIN || !(0.0..=1.0).contains(&chain.mix) {
+                return Err("Invalid chain size or mix".into());
+            }
+            for slot in &chain.modules {
+                if reverb_effects::HIGH_COST.contains(&slot.effect.id()) {
+                    return Err(
+                        "High-cost FX are still experimental and disabled in the product editor"
+                            .into(),
+                    );
+                }
+                if !(0.0..=1.0).contains(&slot.mix) {
+                    return Err("Invalid module mix".into());
+                }
+                // Validate even unassigned/bypassed definitions before saving.
+                drop(
+                    slot.effect
+                        .prepare(spec)
+                        .map_err(|e| format!("{}: {e:?}", slot.effect.id()))?,
+                );
+            }
+            drop(chain.prepare(spec).map_err(|e| format!("Chain: {e:?}"))?);
+        }
+        let mut config = preview_config(spec, self.network.lines, self.network.engine)
+            .map_err(|e| format!("Network: {e:?}"))?;
+        config.network.lengths = self
+            .network
+            .resolved_plan(rate)?
+            .lengths(rate, self.network.lines)
+            .map_err(|e| format!("Delay: {e:?}"))?;
+        if let DiffusionConfig::Scattering { seed, .. } = &mut config.network.diffusion {
+            *seed = self.network.delays.seed;
+        }
+        config.network.decay = self.decay.clone();
+        config.network.spatial = self.spatial.clone();
+        config.pre_delay_ms = self.pre_delay_ms;
+        config.input_gain_db = self.input_gain_db;
+        config.reflections = match self.reflections {
+            Reflections::Off => ReflectionConfig::Off,
+            Reflections::MultiTap => ReflectionConfig::MultiTap {
+                taps: multi_taps(
+                    self.network.delays.seed,
+                    16,
+                    (rate * 0.005) as usize,
+                    (rate * 0.08) as usize,
+                    0.5,
+                    1.0,
+                )
+                .ok_or("Invalid reflection taps")?,
+                late_send: self.late_send,
+            },
+            Reflections::Geometric => ReflectionConfig::Geometric {
+                taps: first_order_images(
+                    rate,
+                    [6.0, 5.0, 3.0],
+                    [[2.0, 2.0, 1.5], [2.2, 2.0, 1.5]],
+                    [[3.0, 3.0, 1.5], [3.2, 3.0, 1.5]],
+                    [0.6; 6],
+                    343.0,
+                )
+                .ok_or("Invalid room")?,
+                late_send: self.late_send,
+            },
+        };
+        let mut wet =
+            PreparedWet::prepare(spec, &config).map_err(|e| format!("Wet path: {e:?}"))?;
+        self.chains
+            .install(spec, wet.network_mut())
+            .map_err(|e| format!("FX assignment: {e:?}"))?;
+        Ok(wet)
+    }
+}

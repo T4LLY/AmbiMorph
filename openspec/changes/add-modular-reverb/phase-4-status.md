@@ -1,0 +1,22 @@
+# Phase 4 implementation status — 0.1.3
+
+This is an implementation status report, not a change to approved requirements.
+All tasks remain open until their entire acceptance criteria are verified.
+
+## Implemented for validation
+
+- Seven-page editor, editable Main/Network/Effects/Presets, performance and settings views; Modulation explicitly reports the missing shared target routing.
+- Target RT60 plot and numerical point editing; line count/engine/length/lock, input/output coefficients, delay generator and stereo width.
+- Lightweight FX chain editing and independent per-line state. Only approved catalogue members with existing preparation/validation are exposed; high-cost prototypes remain disabled.
+- Control worker handles host-restored and GUI settings even with the editor closed. It submits one ownership transaction at a time, coalescing later edits to the latest settings. Mix-only changes are smoothed; chain-only changes use affected-line transitions; other graph edits use the existing wet graph transition. Audio does not construct or destroy transaction boxes. Faulted local transitions make old states reclaimable.
+- Versioned JSON graph and partial presets (Full graph, Network, FX Chain, Module, Decay, Spatial), draft validation, Undo/Redo/A/B, 15 named audition candidates. Invalid active-host settings are rejected with previous configuration retained. The existing legacy v1 gain-only format remains readable through FoundationPreset.
+- VST3 host gain and bypass, bypass crossfade, persisted graph settings, zero added latency, conservative KeepAlive status. Experimental Freeze requests use the existing limited compatibility checks. Optional block load, mean/P99 (last 128 measured blocks), peak, overload counts, chain memory and active FX diagnostics; no automatic quality downgrade.
+
+## Outstanding / explicit trial decisions
+
+- Final host automation registry is not approved beyond output gain and host bypass; Dry/Wet is currently editor-controlled. Direct host gain/bypass controls in the custom editor and inclusion in portable Full presets are pending verified pinned egui host-setter API. DAW state stores host parameters separately. Legacy gain-only presets require explicit migration; no silent reset or import into the graph. File dialogs, standard preset library and modulation preset scope are pending. JSON text import/export is currently supported.
+- Modulation target routing, host sync, temporal shaping (Attack/Bloom/Tail Shape), EQ editing and high-order geometric reflections are not complete. Geometric is an explicitly labelled first-order 6×5×3 m audition room; Multi-tap is a trial 16-tap 5–80 ms generator. Other generator constants are inherited from the Phase 2 fixture. No new product default is implied.
+- Local and graph crossfades currently use the approved local 50 ms as a **trial** for both. Graph-tail natural decay, maximum retention, repeated graph change policy and precise non-structural parameter migration remain to be finalized. Graph-affecting changes other than FX-only currently rebuild the wet graph; unrelated wet state is not yet migrated in those cases. Graph updates wait until Freeze is released. Freeze trial settings: zero input blend/leakage, evolution 0.0001 rad/sample, restore gain 1, transition 50 ms. Freeze live state is not serialized as a residual waveform.
+- Factory recipes and FX insertion defaults are trial values for audition, not approved sound-design settings. FX sample-based values are stored as samples (not yet sample-rate-independent). Spectral Decay is a target plot, not measured RT60. High-cost FX and all remaining Phase 2/3 quality gates remain open.
+- KeepAlive is conservative pending a proven finite tail bound and silence detection; this may keep the host processing when idle. Total graph memory, module profiling, precise load snapshots and DAW/automation compatibility still need verification. CPU measurement is optional and the window is an approximate concurrent snapshot, not a benchmark certification.
+- Cargo.lock is updated only for workspace dependency edges and version; no new third-party package. Rust/Cargo and OpenSpec CLI were unavailable in the patch preparation environment. `cargo fmt`, clippy, build, tests, OpenSpec strict validation and actual Windows DAW tests have not been executed there. In particular the custom persistent field, host bypass and editor API must be checked against locked dependency versions. Existing Phase 1–3 status documents remain applicable.

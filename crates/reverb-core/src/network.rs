@@ -169,6 +169,25 @@ impl Network {
                 .is_some_and(|c| c.replace(next, samples))
     }
 
+    pub fn can_replace_chain(&self, line: usize, next: &PreparedChain) -> bool {
+        !self.faulted()
+            && !self.freeze.active()
+            && self
+                .chains
+                .get(line)
+                .is_some_and(|c| !c.occupied() && c.active.rate() == next.rate())
+    }
+
+    /// A fault stops processing, so an in-flight chain cannot finish its fade.
+    /// Make the old state reclaimable without clearing the fault or dropping it.
+    pub fn finish_faulted_chain_transition(&mut self, line: usize) {
+        if self.faulted()
+            && let Some(chain) = self.chains.get_mut(line)
+        {
+            chain.finish_transition();
+        }
+    }
+
     pub fn chain_occupied(&self, line: usize) -> bool {
         self.chains.get(line).is_some_and(LineChain::occupied)
     }

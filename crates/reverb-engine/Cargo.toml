@@ -9,3 +9,4 @@ publish = false
 reverb-core.workspace = true
 reverb-effects.workspace = true
 reverb-parameters.workspace = true
+serde.workspace = true

@@ -1,21 +1,31 @@
 mod editor;
 mod parameters;
+mod runtime;
 
 use std::sync::Arc;
 
 use nice_plug::prelude::*;
 use reverb_core::audio::{BusLayout, PrepareSpec};
+use reverb_core::freeze::{FreezeError, FreezeMode, FreezeSettings};
 use reverb_engine::Reverb;
-use reverb_engine::preview::preview_config;
-use reverb_parameters::{DelayLines, DiffusionEngine, ScalarId};
+use reverb_engine::live::LiveEdit;
+use runtime::{Runtime, Telemetry};
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Instant;
 
-use editor::FoundationEditor;
+use editor::ProductEditor;
 use parameters::HostParameters;
 
 #[derive(Default)]
 struct AmbiMorph {
     params: Arc<HostParameters>,
     engine: Option<Reverb>,
+    runtime: Option<Runtime>,
+    telemetry: Arc<Telemetry>,
+    mono: bool,
+    bypass_amount: f32,
+    applied_freeze: u32,
+    live_edit: LiveEdit,
 }
 
 impl Plugin for AmbiMorph {
@@ -41,14 +51,14 @@ impl Plugin for AmbiMorph {
 
     type SysExMessage = ();
     type BackgroundTask = ();
-    type Editor = nice_plug_egui::EguiEditor<FoundationEditor>;
+    type Editor = nice_plug_egui::EguiEditor<ProductEditor>;
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
     }
 
     fn editor(&mut self, _executor: AsyncExecutor<Self>) -> Option<Self::Editor> {
-        editor::create()
+        editor::create(self.params.clone(), self.telemetry.clone())
     }
 
     fn activate(
@@ -69,19 +79,51 @@ impl Plugin for AmbiMorph {
         else {
             return false;
         };
-        let Ok(config) = preview_config(spec, DelayLines::default(), DiffusionEngine::default())
-        else {
-            return false;
+        self.runtime = None;
+        self.live_edit = LiveEdit::default();
+        self.engine = None;
+        self.telemetry.rate.store(0, Relaxed);
+        let requested = self.params.graph.snapshot();
+        let (settings, wet) = match requested.prepare(spec) {
+            Ok(wet) => (requested, wet),
+            Err(error) => {
+                let previous = self.params.graph.last_good();
+                let Ok(wet) = previous.prepare(spec) else {
+                    self.params.graph.set_message(error);
+                    return false;
+                };
+                self.params
+                    .graph
+                    .reject_if_current(&requested, &previous, error);
+                (previous, wet)
+            }
         };
-        let Some(mix) = ScalarId::Mix.spec().default else {
-            return false;
-        };
-        let Ok(mut engine) = Reverb::prepare(spec, &config, mix) else {
+        self.params.graph.accept(&settings);
+        let Ok(mut engine) = Reverb::from_prepared(spec, wet, settings.mix) else {
             return false;
         };
         engine.set_output_gain_db(self.params.output_gain.value());
         engine.reset();
+        self.mono = bus == BusLayout::MonoToStereo;
+        self.bypass_amount = if self.params.bypass.value() { 1.0 } else { 0.0 };
+        self.applied_freeze = 0;
+        self.telemetry.freeze_request.store(0, Relaxed);
+        self.telemetry.freeze_status.store(0, Relaxed);
+        self.telemetry.graph_pending.store(false, Relaxed);
+        self.telemetry.reset_load();
+        let Ok(runtime) =
+            Runtime::start(spec, self.params.clone(), self.telemetry.clone(), settings)
+        else {
+            self.params
+                .graph
+                .set_message("Could not start control worker".into());
+            return false;
+        };
+        self.runtime = Some(runtime);
         self.engine = Some(engine);
+        self.telemetry
+            .rate
+            .store(spec.sample_rate().to_bits(), Relaxed);
         context.set_latency_samples(0);
         true
     }
@@ -94,7 +136,10 @@ impl Plugin for AmbiMorph {
     }
 
     fn deactivate(&mut self) {
+        self.runtime = None;
+        self.live_edit = LiveEdit::default();
         self.engine = None;
+        self.telemetry.rate.store(0, Relaxed);
     }
 
     fn process(
@@ -106,13 +151,85 @@ impl Plugin for AmbiMorph {
         let Some(engine) = &mut self.engine else {
             return ProcessStatus::Normal;
         };
-        engine.set_output_gain_db(self.params.output_gain.value());
-        if let [left, right] = buffer.as_slice() {
-            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
-                [*l, *r] = engine.process_frame(*l, *r);
+        let rate = f32::from_bits(self.telemetry.rate.load(Relaxed));
+        let start = self.telemetry.measure.load(Relaxed).then(Instant::now);
+        let requested = self.telemetry.freeze_request.load(Relaxed);
+        if requested != self.applied_freeze {
+            // Explicitly experimental Freeze settings; unsupported modes are rejected.
+            let target = if self.applied_freeze != 0 {
+                0
+            } else {
+                requested
+            };
+            let mode = match target {
+                1 => FreezeMode::Static,
+                2 => FreezeMode::Dynamic,
+                _ => FreezeMode::Off,
+            };
+            match engine.network_mut().set_freeze(FreezeSettings {
+                mode,
+                input_blend: 0.0,
+                leakage: 0.0,
+                evolution: 0.0001,
+                max_restore_gain: 1.0,
+                transition_samples: (rate * 0.05) as u32,
+            }) {
+                Ok(()) => {
+                    self.applied_freeze = target;
+                    self.telemetry.freeze_status.store(target, Relaxed);
+                }
+                Err(FreezeError::TransitionBusy) => {}
+                Err(_) => {
+                    self.telemetry.freeze_status.store(3, Relaxed);
+                    self.telemetry
+                        .freeze_request
+                        .store(self.applied_freeze, Relaxed);
+                }
             }
         }
-        ProcessStatus::Normal
+        if let Some(runtime) = &mut self.runtime {
+            self.live_edit.service(
+                engine,
+                &mut runtime.audio,
+                (rate * 0.05) as u32,
+                requested == 0,
+            );
+        }
+        engine.set_output_gain_db(self.params.output_gain.value());
+        let bypass = if self.params.bypass.value() { 1.0 } else { 0.0 };
+        let step = 1.0 / (rate * 0.02);
+        let mut frames = 0;
+        if let [left, right] = buffer.as_slice() {
+            frames = left.len();
+            for (l, r) in left.iter_mut().zip(right.iter_mut()) {
+                let dry = [*l, if self.mono { *l } else { *r }]
+                    .map(|v| if v.is_finite() { v } else { 0.0 });
+                let processed = engine.process_frame(*l, *r);
+                self.bypass_amount += (bypass - self.bypass_amount).clamp(-step, step);
+                [*l, *r] = std::array::from_fn(|i| {
+                    processed[i] * (1.0 - self.bypass_amount) + dry[i] * self.bypass_amount
+                });
+            }
+        }
+        self.telemetry
+            .modules
+            .store(engine.network().active_modules() as u32, Relaxed);
+        self.telemetry
+            .memory
+            .store(engine.network().chain_memory_bytes() as u64, Relaxed);
+        self.telemetry
+            .compensation
+            .store(engine.compensation().to_bits(), Relaxed);
+        self.telemetry.fault.store(engine.faulted(), Relaxed);
+        if let Some(start) = start
+            && frames != 0
+        {
+            let load = (start.elapsed().as_secs_f64() * f64::from(rate) / frames as f64) as f32;
+            self.telemetry.record_load(load);
+        }
+        // A finite tail bound and silence detection have not yet been certified.
+        // KeepAlive avoids host suspension during a held or evolving tail.
+        ProcessStatus::KeepAlive
     }
 }
 

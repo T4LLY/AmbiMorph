@@ -195,6 +195,10 @@ impl LineChain {
         }
     }
 
+    pub(crate) fn finish_transition(&mut self) {
+        self.remaining = 0;
+    }
+
     pub(crate) fn reclaim(&mut self) -> Option<Box<PreparedChain>> {
         if self.remaining == 0 {
             self.old.take()

@@ -19,6 +19,9 @@ impl PreparedWet {
             layout: spec.layout(),
         }))
     }
+    pub(crate) fn matches_spec(&self, spec: PrepareSpec) -> bool {
+        self.rate == spec.sample_rate() && self.layout == spec.layout()
+    }
     pub fn network(&self) -> &Network {
         self.path.network()
     }

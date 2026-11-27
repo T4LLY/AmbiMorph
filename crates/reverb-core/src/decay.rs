@@ -3,14 +3,16 @@ use crate::biquad::{Biquad, Coeff};
 use crate::diffusion::amplitude_loss;
 use reverb_parameters::MAX_DECAY_POINTS;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Shape {
     Bell,
     LowShelf,
     HighShelf,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct DecayPoint {
     pub shape: Shape,
     pub frequency: f32,
@@ -19,7 +21,8 @@ pub struct DecayPoint {
     pub bypass: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct DecayCurve {
     pub seconds: f32,
     pub points: Vec<DecayPoint>,

@@ -14,7 +14,8 @@ pub const DEFAULT_SMOOTHING_MS: f32 = 20.0;
 pub const LOCAL_TRANSITION_MS: f32 = 50.0;
 pub const MODULATION_CONTROL_HZ: u32 = 1000;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DelayLines {
     Four,
     #[default]
@@ -32,7 +33,8 @@ impl DelayLines {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum DiffusionEngine {
     #[default]
     Matrix,

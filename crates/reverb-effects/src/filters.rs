@@ -2,7 +2,8 @@
 use reverb_core::biquad::FixedBiquad;
 use reverb_core::module::{GainEvidence, PrepareError};
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "snake_case")]
 pub enum FilterKind {
     LowPass,
     HighPass,

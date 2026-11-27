@@ -7,13 +7,15 @@ use reverb_core::network::Network;
 use reverb_effects::Effect;
 use reverb_parameters::{MAX_CHAINS, MAX_MODULES_PER_CHAIN};
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct EffectSlot {
     pub effect: Effect,
     pub mix: f32,
     pub bypass: bool,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct ChainDefinition {
     pub modules: Vec<EffectSlot>,
     pub mix: f32,
@@ -37,7 +39,8 @@ impl ChainDefinition {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct ChainAssignments {
     pub definitions: Vec<ChainDefinition>,
     pub lines: [Option<usize>; MAX_LINES],

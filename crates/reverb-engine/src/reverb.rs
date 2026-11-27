@@ -28,6 +28,17 @@ impl Reverb {
         config: &WetConfig,
         mix_percent: f32,
     ) -> Result<Self, WetError> {
+        Self::from_prepared(spec, PreparedWet::prepare(spec, config)?, mix_percent)
+    }
+
+    pub fn from_prepared(
+        spec: PrepareSpec,
+        wet: Box<PreparedWet>,
+        mix_percent: f32,
+    ) -> Result<Self, WetError> {
+        if !wet.matches_spec(spec) {
+            return Err(WetError::InvalidParameter);
+        }
         if ScalarId::Mix
             .spec()
             .validate(mix_percent, spec.sample_rate())
@@ -42,7 +53,7 @@ impl Reverb {
         )
         .map_err(|_| WetError::InvalidParameter)?;
         Ok(Self {
-            wet: WetTransition::new(PreparedWet::prepare(spec, config)?),
+            wet: WetTransition::new(wet),
             pending_retirement: None,
             output: PassThrough::new(output_spec),
             layout: spec.layout(),

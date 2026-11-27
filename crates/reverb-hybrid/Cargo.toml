@@ -8,3 +8,5 @@ license.workspace = true
 reverb-convolution.workspace = true
 reverb-ir.workspace = true
 reverb-engine.workspace = true
+reverb-core.workspace = true
+reverb-presets.workspace = true

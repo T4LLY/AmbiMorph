@@ -1,4 +1,5 @@
 //! Offline IR acquisition. Raw assets remain separate from target-rate data.
+pub mod offline;
 mod resample;
 mod wav;
 pub use resample::ResampleGain;

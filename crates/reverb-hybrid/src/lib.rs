@@ -1,4 +1,5 @@
 //! Phase 6 candidate IR-only routing. FDN integration belongs to Phase 8.
+pub mod render;
 mod slot;
 use reverb_convolution::{Convolver, Frame, Matrix, PrepareError, PrepareLimits};
 use reverb_ir::{IrAsset, IrError, Mapping, ResampleGain};

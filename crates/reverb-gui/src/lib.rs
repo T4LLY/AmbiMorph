@@ -1,8 +1,10 @@
 //! Host-independent egui editor for control-side settings.
 mod effects;
+mod ir_preview;
 mod main_page;
 mod network;
 mod presets;
+mod wav_picker;
 
 use reverb_core::audio::PrepareSpec;
 use reverb_presets::{History, Scope, Settings};
@@ -60,6 +62,7 @@ pub struct EditorModel {
     scope: Scope,
     json: String,
     error: String,
+    ir_preview: ir_preview::IrPreview,
 }
 impl EditorModel {
     pub fn draw(&mut self, ui: &mut egui::Ui, snapshot: &Snapshot<'_>) -> Actions {
@@ -160,6 +163,8 @@ impl EditorModel {
                 ui.label(format!("Sample rate: {:.0} Hz", snapshot.spec.sample_rate()));
                 ui.label("Quality is manual. Overload never reduces line count or disables effects.");
                 ui.label("VST3 output gain and bypass use host parameters. Reported latency: 0 samples; wet delays are intentional.");
+                ui.separator();
+                self.ir_preview.draw(ui);
             }
         });
         actions

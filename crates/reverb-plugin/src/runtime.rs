@@ -14,6 +14,9 @@ use crate::parameters::HostParameters;
 #[derive(Default)]
 pub struct Telemetry {
     pub rate: AtomicU32,
+    /// Host maximum block size and bus layout, for editor display/validation.
+    pub max_block: AtomicU32,
+    pub mono: AtomicBool,
     pub load: AtomicU32,
     pub peak: AtomicU32,
     pub mean: AtomicU32,

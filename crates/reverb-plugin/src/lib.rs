@@ -122,6 +122,10 @@ impl Plugin for AmbiMorph {
         self.runtime = Some(runtime);
         self.engine = Some(engine);
         self.telemetry
+            .max_block
+            .store(spec.max_block_size().min(u32::MAX as usize) as u32, Relaxed);
+        self.telemetry.mono.store(self.mono, Relaxed);
+        self.telemetry
             .rate
             .store(spec.sample_rate().to_bits(), Relaxed);
         context.set_latency_samples(0);

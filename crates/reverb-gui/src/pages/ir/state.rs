@@ -1,0 +1,402 @@
+//! IR page state: slots, explicit limits and offline worker jobs.
+use super::generate;
+use crate::controllers::ir_jobs::{IrJob, describe};
+use crate::theme;
+use crate::widgets::caption;
+use crate::widgets::waveform::{Cache, View};
+use reverb_core::audio::{BusLayout, PrepareSpec};
+use reverb_hybrid::render::{RenderRecipe, render_algorithmic};
+use reverb_ir::offline::{
+    ALGORITHM_VERSION, BandMeasurement, DecayAnalysis, Edit, EditRecipe, Limits,
+    generate_procedural, generate_room, render_edits,
+};
+use reverb_ir::{IrAsset, WavLimits, load_wav};
+use reverb_presets::Settings;
+use std::path::Path;
+use std::sync::Arc;
+
+pub(super) const RENDER_DELAY: f64 = 0.3;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum SlotId {
+    #[default]
+    A,
+    B,
+    Morph,
+}
+
+impl SlotId {
+    pub(super) fn index(self) -> usize {
+        self as usize
+    }
+    pub(super) fn label(self) -> &'static str {
+        match self {
+            Self::A => "IR A",
+            Self::B => "IR B",
+            Self::Morph => "Morph result",
+        }
+    }
+}
+
+pub(super) enum Output {
+    Source {
+        asset: Arc<IrAsset>,
+        source: String,
+    },
+    Rendered {
+        asset: Arc<IrAsset>,
+        edits: Vec<Edit>,
+    },
+    Analysis(Vec<BandMeasurement>),
+}
+
+#[derive(Default)]
+pub(super) struct Slot {
+    pub(super) source: String,
+    pub(super) original: Option<Arc<IrAsset>>,
+    pub(super) result: Option<Arc<IrAsset>>,
+    pub(super) rendered: Vec<Edit>,
+    pub(super) edits: Vec<Edit>,
+    pub(super) changed_at: f64,
+    pub(super) job: Option<IrJob<Output>>,
+    pub(super) superseded: bool,
+    pub(super) error: String,
+    pub(super) analysis: Option<Vec<BandMeasurement>>,
+}
+
+impl Slot {
+    pub(super) fn needs_render(&self) -> bool {
+        self.original.is_some() && self.edits != self.rendered
+    }
+}
+
+/// Explicit resource limits; required until product limits are approved.
+#[derive(Default)]
+pub(crate) struct LimitsInput {
+    pub frames: String,
+    pub work: String,
+    pub file_bytes: String,
+}
+
+impl LimitsInput {
+    pub fn parse(&self) -> Result<Limits, String> {
+        Ok(Limits {
+            max_frames: self
+                .frames
+                .trim()
+                .parse()
+                .map_err(|_| "Enter an explicit Max frames limit")?,
+            max_work: self
+                .work
+                .trim()
+                .parse()
+                .map_err(|_| "Enter an explicit Max work units limit")?,
+        })
+    }
+    pub fn file_bytes(&self) -> Result<usize, String> {
+        self.file_bytes
+            .trim()
+            .parse()
+            .map_err(|_| "Enter an explicit Max file bytes limit".into())
+    }
+    pub fn show(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal_wrapped(|ui| {
+            for (label, value, hint) in [
+                ("Max frames", &mut self.frames, "e.g. 100000"),
+                ("Max work units", &mut self.work, "e.g. 20000000"),
+                ("Max file bytes", &mut self.file_bytes, "e.g. 4000000"),
+            ] {
+                ui.vertical(|ui| {
+                    caption(ui, label);
+                    ui.add_sized(
+                        [130.0, 24.0],
+                        egui::TextEdit::singleline(value).hint_text(hint),
+                    );
+                });
+            }
+        });
+        theme::note(
+            ui,
+            "Explicit limits are required until approved product limits exist. Examples are test inputs only.",
+        );
+    }
+}
+
+pub(super) struct MorphForm {
+    pub(super) delay_a: usize,
+    pub(super) delay_b: usize,
+    pub(super) gain_a: f64,
+    pub(super) gain_b: f64,
+    pub(super) invert_a: bool,
+    pub(super) invert_b: bool,
+    pub(super) amount: f64,
+}
+
+impl Default for MorphForm {
+    fn default() -> Self {
+        Self {
+            delay_a: 0,
+            delay_b: 0,
+            gain_a: 1.0,
+            gain_b: 1.0,
+            invert_a: false,
+            invert_b: false,
+            amount: 0.5,
+        }
+    }
+}
+
+pub(crate) struct IrPage {
+    pub(super) active: SlotId,
+    pub(super) slots: [Slot; 3],
+    pub(crate) limits: LimitsInput,
+    pub(super) path: String,
+    pub(super) show_original: bool,
+    pub(super) view: View,
+    pub(super) cache: Cache,
+    pub(super) generate: generate::Form,
+    pub(super) morph: MorphForm,
+    pub(super) analysis_edges: Vec<f64>,
+    pub(super) analysis: DecayAnalysis,
+    pub(super) json: String,
+    pub(super) message: String,
+}
+
+impl Default for IrPage {
+    fn default() -> Self {
+        Self {
+            active: SlotId::A,
+            slots: Default::default(),
+            limits: LimitsInput::default(),
+            path: String::new(),
+            show_original: false,
+            view: View::default(),
+            cache: Cache::default(),
+            generate: generate::Form::default(),
+            morph: MorphForm::default(),
+            analysis_edges: vec![500.0, 2000.0],
+            analysis: DecayAnalysis {
+                upper_db: -5.0,
+                lower_db: -25.0,
+                min_points: 64,
+                min_r_squared: 0.9,
+            },
+            json: String::new(),
+            message: String::new(),
+        }
+    }
+}
+
+impl IrPage {
+    pub(crate) fn busy(&self) -> bool {
+        // Pending recipe renders are started by the host's periodic repaint.
+        self.slots.iter().any(|s| s.job.is_some())
+    }
+
+    pub(super) fn poll(&mut self) {
+        for slot in &mut self.slots {
+            let Some(job) = &slot.job else { continue };
+            let Some(result) = job.poll() else { continue };
+            let cancelled = job.cancelled();
+            slot.job = None;
+            if std::mem::take(&mut slot.superseded) {
+                continue;
+            }
+            if cancelled {
+                slot.error = "Cancelled; previous preview retained".into();
+                continue;
+            }
+            match result {
+                Ok(Output::Source { asset, source }) => {
+                    slot.original = Some(Arc::clone(&asset));
+                    slot.result = Some(asset);
+                    slot.source = source;
+                    let had_steps = !slot.edits.is_empty();
+                    slot.edits.clear();
+                    slot.rendered.clear();
+                    slot.analysis = None;
+                    slot.error = if had_steps {
+                        "New source: the previous recipe was cleared".into()
+                    } else {
+                        String::new()
+                    };
+                }
+                Ok(Output::Rendered { asset, edits }) => {
+                    slot.result = Some(asset);
+                    slot.rendered = edits;
+                    slot.error.clear();
+                }
+                Ok(Output::Analysis(bands)) => {
+                    slot.analysis = Some(bands);
+                    slot.error.clear();
+                }
+                Err(error) => slot.error = error,
+            }
+        }
+    }
+
+    /// Starts a render when the recipe settled; supersedes stale renders.
+    pub(super) fn schedule_renders(&mut self, now: f64) {
+        let limits = self.limits.parse();
+        for slot in &mut self.slots {
+            if !slot.needs_render() {
+                continue;
+            }
+            if let Some(job) = &slot.job {
+                if job.label == "render" && !slot.superseded {
+                    job.cancel();
+                    slot.superseded = true;
+                }
+                continue;
+            }
+            if now - slot.changed_at < RENDER_DELAY {
+                continue;
+            }
+            let Some(original) = slot.original.clone() else {
+                continue;
+            };
+            if slot.edits.is_empty() {
+                slot.result = Some(original);
+                slot.rendered.clear();
+                continue;
+            }
+            let limits = match &limits {
+                Ok(limits) => *limits,
+                Err(e) => {
+                    slot.error = format!("{e} to render the recipe");
+                    continue;
+                }
+            };
+            let edits = slot.edits.clone();
+            match IrJob::spawn("render", limits, move |job| {
+                let recipe = EditRecipe {
+                    version: ALGORITHM_VERSION,
+                    original_id: original.content_id(),
+                    edits: edits.clone(),
+                };
+                let asset = render_edits(&original, &recipe, job).map_err(describe)?;
+                Ok(Output::Rendered {
+                    asset: Arc::new(asset),
+                    edits,
+                })
+            }) {
+                Ok(job) => slot.job = Some(job),
+                Err(e) => slot.error = e,
+            }
+        }
+    }
+
+    pub(super) fn start(
+        &mut self,
+        target: SlotId,
+        label: &str,
+        work: impl FnOnce(&mut reverb_ir::offline::Job<'_>) -> Result<Output, String> + Send + 'static,
+    ) {
+        let slot = &mut self.slots[target.index()];
+        if slot.job.is_some() {
+            slot.error = "Wait for or cancel the running job first".into();
+            return;
+        }
+        match self
+            .limits
+            .parse()
+            .and_then(|limits| IrJob::spawn(label, limits, work))
+        {
+            Ok(job) => {
+                slot.job = Some(job);
+                slot.error.clear();
+            }
+            Err(e) => slot.error = e,
+        }
+    }
+
+    pub(super) fn load(&mut self, target: SlotId, path: String) {
+        let file_bytes = match self.limits.file_bytes() {
+            Ok(bytes) => bytes,
+            Err(e) => {
+                self.slots[target.index()].error = e;
+                return;
+            }
+        };
+        if path.trim().is_empty() {
+            self.slots[target.index()].error = "Choose a WAV file first".into();
+            return;
+        }
+        self.view = View::default();
+        self.start(target, "load", move |job| {
+            job.step(1).map_err(describe)?;
+            let asset = load_wav(
+                Path::new(&path),
+                WavLimits {
+                    max_file_bytes: file_bytes,
+                    max_frames: job.max_frames(),
+                },
+            )
+            .map_err(|e| format!("WAV: {}", describe(e)))?;
+            job.frames(asset.frames(), asset.channels().len())
+                .map_err(describe)?;
+            let name = Path::new(&path)
+                .file_name()
+                .map_or_else(|| path.clone(), |n| n.to_string_lossy().into_owned());
+            Ok(Output::Source {
+                asset: Arc::new(asset),
+                source: format!("WAV: {name}"),
+            })
+        });
+    }
+}
+
+pub(super) fn start_generation(page: &mut IrPage, draft: &Settings, spec: PrepareSpec, rate: u32) {
+    let target = page.active;
+    page.view = View::default();
+    match page.generate.kind {
+        generate::Kind::Procedural => {
+            let config = page.generate.procedural(rate);
+            page.start(target, "procedural", move |job| {
+                let asset = generate_procedural(&config, job).map_err(describe)?;
+                Ok(Output::Source {
+                    asset: Arc::new(asset),
+                    source: format!("Procedural (seed {})", config.seed),
+                })
+            });
+        }
+        generate::Kind::Room => {
+            let config = page.generate.room(rate);
+            page.start(target, "room", move |job| {
+                let asset = generate_room(&config, job).map_err(describe)?;
+                Ok(Output::Source {
+                    asset: Arc::new(asset),
+                    source: format!(
+                        "Room {:.1}×{:.1}×{:.1} m",
+                        config.dimensions_m[0], config.dimensions_m[1], config.dimensions_m[2]
+                    ),
+                })
+            });
+        }
+        generate::Kind::Render => {
+            let recipe = RenderRecipe {
+                version: ALGORITHM_VERSION,
+                settings: draft.clone(),
+                spec: PrepareSpec::new(
+                    spec.sample_rate().round(),
+                    spec.max_block_size(),
+                    spec.layout(),
+                )
+                .unwrap_or(spec),
+                frames: page.generate.frames,
+                stimulus: page.generate.stimulus,
+            };
+            let layout = match spec.layout() {
+                BusLayout::MonoToStereo => "mono",
+                BusLayout::StereoToStereo => "stereo",
+            };
+            page.start(target, "FDN render", move |job| {
+                let rendered = render_algorithmic(&recipe, job).map_err(describe)?;
+                Ok(Output::Source {
+                    asset: Arc::new(rendered.asset),
+                    source: format!("FDN render ({layout})"),
+                })
+            });
+        }
+    }
+}

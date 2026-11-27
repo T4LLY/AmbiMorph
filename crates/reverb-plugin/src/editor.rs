@@ -2,33 +2,89 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
+use nice_plug::context::gui::GuiContext;
+use nice_plug::editor::{ResizeHint, SizeConstraints};
 use nice_plug_egui::baseview::dpi::LogicalSize;
 use nice_plug_egui::{
     EguiEditor, EguiEditorState, EguiNiceSettings, Frame, NiceEguiApp, RepaintNotifier,
     create_egui_editor,
 };
 use reverb_core::audio::{BusLayout, PrepareSpec};
-use reverb_gui::{EditorModel, Snapshot};
+use reverb_gui::{EditorModel, HostParam, HostRequest, Snapshot};
 
 use crate::parameters::HostParameters;
 use crate::runtime::Telemetry;
+
+/// Provisional editor size (design.md §2); the host may resize within limits.
+const DEFAULT_SIZE: (f32, f32) = (1100.0, 780.0);
+const MIN_SIZE: (f32, f32) = (860.0, 600.0);
 
 pub struct ProductEditor {
     params: Arc<HostParameters>,
     telemetry: Arc<Telemetry>,
     model: EditorModel,
+    gui: Option<GuiContext>,
+}
+
+impl ProductEditor {
+    /// Forwards editor gestures to the host so automation records them.
+    fn forward(&self, requests: &[HostRequest]) {
+        let Some(gui) = &self.gui else { return };
+        let setter = gui.param_setter();
+        for request in requests {
+            match *request {
+                HostRequest::Begin(HostParam::OutputGain) => {
+                    setter.begin_set_parameter(&self.params.output_gain)
+                }
+                HostRequest::Begin(HostParam::Bypass) => {
+                    setter.begin_set_parameter(&self.params.bypass)
+                }
+                HostRequest::SetOutputGain(db) => {
+                    setter.set_parameter(&self.params.output_gain, db)
+                }
+                HostRequest::SetBypass(on) => setter.set_parameter(&self.params.bypass, on),
+                HostRequest::End(HostParam::OutputGain) => {
+                    setter.end_set_parameter(&self.params.output_gain)
+                }
+                HostRequest::End(HostParam::Bypass) => {
+                    setter.end_set_parameter(&self.params.bypass)
+                }
+            }
+        }
+    }
 }
 
 impl NiceEguiApp for ProductEditor {
+    fn build(
+        &mut self,
+        _egui_ctx: egui::Context,
+        nice_gui_ctx: GuiContext,
+        _frame: &mut Frame,
+    ) -> Result<(), nice_plug_egui::baseview::HandlerError> {
+        self.gui = Some(nice_gui_ctx);
+        Ok(())
+    }
+
+    fn editor_closed(&mut self) {
+        self.gui = None;
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut Frame) {
         let rate = f32::from_bits(self.telemetry.rate.load(Relaxed));
         let active = rate > 0.0;
+        let block = self.telemetry.max_block.load(Relaxed) as usize;
+        let layout = if self.telemetry.mono.load(Relaxed) {
+            BusLayout::MonoToStereo
+        } else {
+            BusLayout::StereoToStereo
+        };
         let spec = PrepareSpec::new(
             if active { rate } else { 48_000.0 },
-            128,
-            BusLayout::StereoToStereo,
+            if active && block > 0 { block } else { 128 },
+            layout,
         )
-        .expect("supported rate");
+        .or_else(|_| PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo))
+        .expect("supported preview specification");
         let settings = self.params.graph.snapshot();
         let message = self.params.graph.message();
         let snapshot = Snapshot {
@@ -37,6 +93,7 @@ impl NiceEguiApp for ProductEditor {
             active,
             gain: self.params.output_gain.value(),
             bypass: self.params.bypass.value(),
+            host_control: self.gui.is_some(),
             message: &message,
             load: f32::from_bits(self.telemetry.load.load(Relaxed)),
             peak: f32::from_bits(self.telemetry.peak.load(Relaxed)),
@@ -60,6 +117,7 @@ impl NiceEguiApp for ProductEditor {
                 "Host settings changed during the edit; the edit was not applied.".into(),
             );
         }
+        self.forward(&actions.host);
         if actions.freeze != snapshot.freeze_request {
             self.telemetry.freeze_request.store(actions.freeze, Relaxed);
         }
@@ -72,14 +130,27 @@ pub fn create(
     params: Arc<HostParameters>,
     telemetry: Arc<Telemetry>,
 ) -> Option<EguiEditor<ProductEditor>> {
+    let resize_hint = ResizeHint {
+        can_resize: true,
+        can_resize_horizontally: true,
+        can_resize_vertically: true,
+        size_constraints: SizeConstraints::Logical {
+            min_size: Some(LogicalSize::new(MIN_SIZE.0, MIN_SIZE.1)),
+            max_size: None,
+        },
+        ..ResizeHint::NON_RESIZABLE
+    };
     create_egui_editor(
-        EguiEditorState::from_size(LogicalSize::new(900.0, 700.0), 1.0),
+        EguiEditorState::from_size(LogicalSize::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1), 1.0),
         RepaintNotifier::new(),
-        EguiNiceSettings::default(),
+        EguiNiceSettings::default()
+            .with_tile("AmbiMorph")
+            .with_resize_hint(resize_hint),
         ProductEditor {
             params,
             telemetry,
             model: EditorModel::default(),
+            gui: None,
         },
     )
 }

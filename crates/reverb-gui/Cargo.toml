@@ -13,6 +13,7 @@ reverb-engine.workspace = true
 reverb-parameters.workspace = true
 reverb-presets.workspace = true
 reverb-ir.workspace = true
+reverb-hybrid.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

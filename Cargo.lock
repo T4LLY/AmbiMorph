@@ -1749,6 +1749,7 @@ dependencies = [
  "reverb-core",
  "reverb-effects",
  "reverb-engine",
+ "reverb-hybrid",
  "reverb-ir",
  "reverb-parameters",
  "reverb-presets",

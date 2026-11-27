@@ -69,6 +69,17 @@ impl Preset {
             payload,
         })
     }
+    /// Scope of the stored payload; used to show partial-load targets.
+    pub fn scope(&self) -> Scope {
+        match self.payload {
+            Payload::Full(_) => Scope::Full,
+            Payload::Network(_) => Scope::Network,
+            Payload::FxChain(_) => Scope::Chain,
+            Payload::Module(_) => Scope::Module,
+            Payload::Decay(_) => Scope::Decay,
+            Payload::Spatial(_) => Scope::Spatial,
+        }
+    }
     pub fn to_json(&self) -> Result<String, String> {
         serde_json::to_string_pretty(self).map_err(|e| e.to_string())
     }
@@ -124,6 +135,16 @@ pub struct History {
     b: Option<Settings>,
 }
 impl History {
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+    /// True once a comparison slot has been stored by `swap_ab`.
+    pub fn has_b(&self) -> bool {
+        self.b.is_some()
+    }
     pub fn record(&mut self, previous: Settings) {
         self.undo.push(previous);
         self.redo.clear();
@@ -187,6 +208,22 @@ mod tests {
         assert_eq!(loaded.decay, source.decay);
         assert_eq!(loaded.mix, initial.mix);
         assert_eq!(loaded.network, initial.network);
+        assert_eq!(p.scope(), Scope::Decay);
+    }
+    #[test]
+    fn history_reports_available_steps() {
+        let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+        let mut history = History::default();
+        assert!(!history.can_undo() && !history.can_redo() && !history.has_b());
+        let a = Settings::default();
+        let mut b = a.clone();
+        b.mix = 50.0;
+        history.record(a.clone());
+        assert!(history.can_undo());
+        assert_eq!(history.undo(&b, spec).unwrap(), Some(a.clone()));
+        assert!(history.can_redo() && !history.can_undo());
+        assert_eq!(history.swap_ab(&a, spec).unwrap(), None);
+        assert!(history.has_b());
     }
     #[test]
     fn invalid_preset_does_not_replace_settings() {

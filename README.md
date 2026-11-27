@@ -2,13 +2,18 @@
 
 Lightweight semi-modular algorithmic reverb. Current development version: 0.1.6.
 
-Phase 4 connects the seven-page editor to the prepared DSP, including editable
-network, decay, spatial and lightweight feedback-chain settings. Use Apply to
-validate and submit a draft. The control worker prepares changes and returns
-retired state off the audio callback. JSON graph presets, partial loads and
-history are available; audition presets remain candidates. Output gain and
-bypass are host-owned parameters. See `phase-4-status.md` for outstanding
-product and validation gates; this is not a finished release.
+Phase 4 connected the editor to the prepared DSP. The product editor redesign
+(`openspec/changes/redesign-product-editor/`) replaces the Apply button: Mix is
+applied while dragging, other edits are validated off the GUI thread and applied
+when the gesture ends; invalid edits keep the previous configuration. The editor
+has nine tabs (Main, Network, Effects, Modulation, IR, Hybrid, Presets,
+Performance, Settings), a common header with presets, A/B, Undo/Redo and host
+Bypass, and macro knobs including the host Output gain. The control worker
+prepares changes and returns retired state off the audio callback. Presets are
+JSON files in a library folder (default `%APPDATA%\AmbiMorph\Presets`); audition
+presets remain candidates. IR editing and Hybrid routes are preview/display
+only. See `phase-4-status.md` and the redesign `status.md` for outstanding
+product and DAW validation gates; this is not a finished release.
 
 ## Windows x64 development
 
@@ -59,6 +64,6 @@ cargo fmt --all; .\scripts\check.ps1
 cargo run --locked --release -p reverb-convolution --example partition_bench
 ```
 
-Phase 7 adds experimental offline IR processing and a Settings preview.
+Phase 7 adds experimental offline IR processing; its preview now lives in the IR tab.
 See `openspec/changes/add-hybrid-convolution/phase-7-status.md` for explicit
 limits, JSON examples and outstanding work. Preview does not affect DAW audio.

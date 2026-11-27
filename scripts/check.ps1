@@ -30,6 +30,7 @@ try {
     Invoke-Check 'Hybrid-DSP' 'cargo' @('test','--locked','-p','reverb-convolution','-p','reverb-ir','-p','reverb-hybrid')
     Invoke-Check 'OpenSpec-Hybrid' 'openspec' @('validate','add-hybrid-convolution','--strict')
     Invoke-Check 'OpenSpec' 'openspec' @('validate','add-modular-reverb','--strict')
+    Invoke-Check 'OpenSpec-Editor' 'openspec' @('validate','redesign-product-editor','--strict')
     Write-Host "`n=== Results ==="
     $results.GetEnumerator() | Format-Table -AutoSize
     if (@($results.Values | Where-Object { $_ -ne 0 }).Count -gt 0) { exit 1 }

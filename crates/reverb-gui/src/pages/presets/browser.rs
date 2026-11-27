@@ -1,0 +1,390 @@
+//! Preset list, selection actions, save/export and the JSON text panel.
+use super::{Category, SCOPES, Selected, apply, candidate, target_text};
+use crate::controllers::file_dialog::{self, Kind};
+use crate::controllers::preset_library::{SaveError, matches, scope_name};
+use crate::editor::actions::Actions;
+use crate::editor::{EditorModel, Snapshot};
+use crate::theme::{self, palette};
+use crate::widgets::caption;
+use egui::RichText;
+use reverb_presets::{AUDITION_NAMES, Preset, Scope};
+
+pub(super) fn browser(
+    ui: &mut egui::Ui,
+    model: &mut EditorModel,
+    snapshot: &Snapshot<'_>,
+    now: f64,
+    actions: &mut Actions,
+) {
+    theme::heading(ui, "Preset Browser");
+    ui.add(
+        egui::TextEdit::singleline(&mut model.presets.query)
+            .hint_text("Search presets…")
+            .desired_width(f32::INFINITY),
+    );
+    ui.add_space(4.0);
+    let page = &mut model.presets;
+    let favorites = &mut model.prefs.prefs.favorites;
+    let mut favorite_changed = false;
+    egui::Grid::new("preset_list")
+        .striped(true)
+        .num_columns(3)
+        .spacing([12.0, 4.0])
+        .min_col_width(24.0)
+        .show(ui, |ui| {
+            ui.label("");
+            ui.label(RichText::new("NAME").small().color(palette::TEXT_DIM));
+            ui.label(RichText::new("SCOPE").small().color(palette::TEXT_DIM));
+            ui.end_row();
+            let mut rows = 0;
+            if page.category != Category::Candidates {
+                for entry in &page.library.entries {
+                    let scope = entry.scope();
+                    let visible = match page.category {
+                        Category::All => true,
+                        Category::Scope(s) => scope == Some(s),
+                        Category::Favorites => favorites.contains(&entry.name),
+                        Category::Candidates => false,
+                    } && matches(&entry.name, &page.query);
+                    if !visible {
+                        continue;
+                    }
+                    rows += 1;
+                    let fav = favorites.contains(&entry.name);
+                    if ui
+                        .selectable_label(fav, if fav { "★" } else { "☆" })
+                        .on_hover_text("Favorite")
+                        .clicked()
+                    {
+                        if fav {
+                            favorites.remove(&entry.name);
+                        } else {
+                            favorites.insert(entry.name.clone());
+                        }
+                        favorite_changed = true;
+                    }
+                    let selected = page.selected == Some(Selected::File(entry.path.clone()));
+                    let mut name = RichText::new(&entry.name);
+                    if entry.preset.is_err() {
+                        name = name.color(palette::ERROR);
+                    }
+                    if ui.selectable_label(selected, name).clicked() {
+                        page.selected = Some(Selected::File(entry.path.clone()));
+                    }
+                    match &entry.preset {
+                        Ok(_) => ui.label(scope.map_or("—", scope_name)),
+                        Err(e) => ui
+                            .label(RichText::new("✖ unusable").color(palette::ERROR))
+                            .on_hover_text(e),
+                    };
+                    ui.end_row();
+                }
+            }
+            if matches!(
+                page.category,
+                Category::All | Category::Candidates | Category::Scope(Scope::Full)
+            ) {
+                for (i, name) in AUDITION_NAMES.iter().enumerate() {
+                    if !matches(name, &page.query) {
+                        continue;
+                    }
+                    rows += 1;
+                    ui.label("");
+                    let selected = page.selected == Some(Selected::Candidate(i));
+                    if ui.selectable_label(selected, *name).clicked() {
+                        page.selected = Some(Selected::Candidate(i));
+                    }
+                    ui.label(RichText::new("Full · candidate").color(palette::TEXT_DIM))
+                        .on_hover_text(
+                            "Trial proposal for listening tests; not an approved factory preset",
+                        );
+                    ui.end_row();
+                }
+            }
+            if rows == 0 {
+                ui.label("");
+                theme::note(ui, "No presets match");
+                ui.end_row();
+            }
+        });
+    if favorite_changed {
+        model.prefs.save();
+    }
+    theme::error(ui, &page.library.error.clone());
+
+    // Selected item: target preview and actions.
+    let selected = model.presets.selected.clone();
+    let selected_preset: Option<(String, Result<Preset, String>)> = match &selected {
+        Some(Selected::File(path)) => model
+            .presets
+            .library
+            .entries
+            .iter()
+            .find(|e| &e.path == path)
+            .map(|e| (e.name.clone(), e.preset.clone())),
+        _ => None,
+    };
+    ui.add_space(6.0);
+    match (&selected, &selected_preset) {
+        (Some(Selected::Candidate(_)), _) => {
+            theme::note(ui, target_text(Scope::Full, 0, 0, &model.sync.draft));
+        }
+        (Some(Selected::File(_)), Some((_, Ok(preset)))) => {
+            theme::note(
+                ui,
+                target_text(
+                    preset.scope(),
+                    model.selection.chain,
+                    model.selection.module,
+                    &model.sync.draft,
+                ),
+            );
+        }
+        (Some(Selected::File(_)), Some((_, Err(e)))) => {
+            theme::error(ui, &format!("Cannot be applied: {e}"))
+        }
+        _ => theme::note(ui, "Select a preset to see what it will change."),
+    }
+    let can_apply = matches!(selected, Some(Selected::Candidate(_)))
+        || matches!(&selected_preset, Some((_, Ok(_))));
+    let mut audition_clicked = false;
+    let mut apply_clicked = false;
+    let mut delete_clicked = false;
+    ui.horizontal_wrapped(|ui| {
+        audition_clicked = ui
+            .add_enabled(can_apply, egui::Button::new("Audition"))
+            .on_hover_text("Apply temporarily; Keep or Revert afterwards")
+            .clicked();
+        apply_clicked = ui
+            .add_enabled(can_apply, egui::Button::new("Apply selected"))
+            .clicked();
+        delete_clicked = ui
+            .add_enabled(
+                matches!(selected, Some(Selected::File(_))),
+                egui::Button::new("Delete…"),
+            )
+            .clicked();
+        if ui
+            .add_enabled(file_dialog::AVAILABLE, egui::Button::new("Import…"))
+            .on_hover_text("Validate a preset file and copy it into the library")
+            .clicked()
+        {
+            match file_dialog::open(Kind::Json) {
+                Ok(Some(path)) => match model
+                    .presets
+                    .library
+                    .import(std::path::Path::new(&path), false)
+                {
+                    Ok(p) => model.presets.message = format!("Imported {}", p.display()),
+                    Err(SaveError::Exists(p)) => {
+                        model.presets.message = format!(
+                            "✖ A preset named {} already exists; rename the file first",
+                            p.display()
+                        )
+                    }
+                    Err(SaveError::Failed(e)) => {
+                        model.presets.message = format!("✖ Import failed: {e}")
+                    }
+                },
+                Ok(None) => {}
+                Err(e) => model.presets.message = format!("✖ {e}"),
+            }
+        }
+        if ui.button("Rescan").clicked() {
+            model.presets.library.scan();
+        }
+    });
+    if audition_clicked || apply_clicked {
+        match (&selected, selected_preset) {
+            (Some(Selected::Candidate(i)), _) => {
+                candidate(model, *i, snapshot, now, actions, audition_clicked)
+            }
+            (_, Some((name, Ok(preset)))) => apply(
+                model,
+                &name,
+                &preset,
+                snapshot,
+                now,
+                actions,
+                audition_clicked,
+            ),
+            _ => {}
+        }
+    }
+    if delete_clicked && let Some(Selected::File(path)) = &selected {
+        model.presets.confirm_delete = Some(path.clone());
+    }
+    if let Some(path) = model.presets.confirm_delete.clone() {
+        ui.horizontal_wrapped(|ui| {
+            theme::warning(
+                ui,
+                &format!(
+                    "Delete {}?",
+                    path.file_name()
+                        .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+                ),
+            );
+            if ui.button("Delete").clicked() {
+                model.presets.message = match model.presets.library.delete(&path) {
+                    Ok(()) => "Deleted".into(),
+                    Err(e) => format!("✖ {e}"),
+                };
+                model.presets.selected = None;
+                model.presets.confirm_delete = None;
+            }
+            if ui.button("Cancel").clicked() {
+                model.presets.confirm_delete = None;
+            }
+        });
+    }
+    ui.separator();
+    save_panel(ui, model);
+    if !model.presets.message.is_empty() {
+        let message = model.presets.message.clone();
+        if message.starts_with('✖') {
+            ui.label(RichText::new(message).color(palette::ERROR));
+        } else {
+            theme::note(ui, message);
+        }
+    }
+    egui::CollapsingHeader::new("Advanced: preset JSON text")
+        .id_salt("preset_json")
+        .show(ui, |ui| json_panel(ui, model, snapshot, now, actions));
+}
+
+fn save_panel(ui: &mut egui::Ui, model: &mut EditorModel) {
+    caption(ui, "Save the current settings");
+    let page = &mut model.presets;
+    ui.horizontal_wrapped(|ui| {
+        ui.add(
+            egui::TextEdit::singleline(&mut page.save_name)
+                .hint_text("Preset name")
+                .desired_width(200.0),
+        );
+        egui::ComboBox::from_id_salt("save_scope")
+            .selected_text(scope_name(page.save_scope))
+            .show_ui(ui, |ui| {
+                for scope in SCOPES {
+                    ui.selectable_value(&mut page.save_scope, scope, scope_name(scope));
+                }
+            });
+        let capture = || {
+            Preset::capture(
+                &model.sync.draft,
+                page.save_scope,
+                model.selection.chain,
+                model.selection.module,
+            )
+        };
+        if ui.button("Save").clicked() {
+            match capture() {
+                Ok(preset) => match page.library.save(&page.save_name, &preset, false) {
+                    Ok(path) => page.message = format!("Saved {}", path.display()),
+                    Err(SaveError::Exists(_)) => {
+                        page.confirm_overwrite = Some((page.save_name.clone(), preset))
+                    }
+                    Err(SaveError::Failed(e)) => page.message = format!("✖ Save failed: {e}"),
+                },
+                Err(e) => page.message = format!("✖ {e}"),
+            }
+        }
+        if ui
+            .add_enabled(file_dialog::AVAILABLE, egui::Button::new("Export…"))
+            .on_hover_text("Write the current settings (selected scope) to a file of your choice")
+            .clicked()
+        {
+            match capture().and_then(|p| p.to_json()) {
+                Ok(json) => {
+                    match file_dialog::save(Kind::Json, &format!("{}.json", page.save_name.trim()))
+                    {
+                        Ok(Some(path)) => {
+                            page.message = match std::fs::write(&path, json) {
+                                Ok(()) => format!("Exported {path}"),
+                                Err(e) => format!("✖ Export failed: {e}"),
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(e) => page.message = format!("✖ {e}"),
+                    }
+                }
+                Err(e) => page.message = format!("✖ {e}"),
+            }
+        }
+    });
+    theme::note(
+        ui,
+        target_text(
+            page.save_scope,
+            model.selection.chain,
+            model.selection.module,
+            &model.sync.draft,
+        )
+        .replace("Replaces", "Stores"),
+    );
+    if let Some((name, preset)) = page.confirm_overwrite.clone() {
+        ui.horizontal_wrapped(|ui| {
+            theme::warning(ui, &format!("A preset named \"{name}\" exists. Overwrite?"));
+            if ui.button("Overwrite").clicked() {
+                page.message = match page.library.save(&name, &preset, true) {
+                    Ok(path) => format!("Saved {}", path.display()),
+                    Err(SaveError::Exists(_)) => "✖ Could not overwrite".into(),
+                    Err(SaveError::Failed(e)) => format!("✖ Save failed: {e}"),
+                };
+                page.confirm_overwrite = None;
+            }
+            if ui.button("Cancel").clicked() {
+                page.confirm_overwrite = None;
+            }
+        });
+    }
+}
+
+fn json_panel(
+    ui: &mut egui::Ui,
+    model: &mut EditorModel,
+    snapshot: &Snapshot<'_>,
+    now: f64,
+    actions: &mut Actions,
+) {
+    theme::note(
+        ui,
+        "Copy/paste preset JSON. Uses the save scope above and the Effects selection for partial scopes.",
+    );
+    ui.horizontal(|ui| {
+        if ui.button("Export current to text").clicked() {
+            match Preset::capture(
+                &model.sync.draft,
+                model.presets.save_scope,
+                model.selection.chain,
+                model.selection.module,
+            )
+            .and_then(|p| p.to_json())
+            {
+                Ok(json) => model.presets.json = json,
+                Err(e) => model.presets.message = format!("✖ {e}"),
+            }
+        }
+        if ui.button("Apply text").clicked() {
+            match Preset::from_json(&model.presets.json) {
+                Ok(preset) => apply(
+                    model,
+                    "pasted preset",
+                    &preset,
+                    snapshot,
+                    now,
+                    actions,
+                    false,
+                ),
+                Err(e) => {
+                    model.presets.message = format!("✖ Not applied: {e}. Current settings kept.")
+                }
+            }
+        }
+    });
+    ui.add(
+        egui::TextEdit::multiline(&mut model.presets.json)
+            .code_editor()
+            .desired_rows(8)
+            .desired_width(f32::INFINITY),
+    );
+}

@@ -67,11 +67,35 @@ fn textures_have_finite_nontrivial_output_and_repeatable_reset() {
             factor: 2.5,
             voices: 8,
         },
+        Texture::SlowDrift {
+            depth_hz: 1.2,
+            rate_hz: 0.18,
+        },
+        Texture::Resonance {
+            fundamental_hz: 220.0,
+            decay_s: 0.7,
+            amount: 0.7,
+            harmonics: 8,
+        },
+        Texture::Swell {
+            rise_ms: 180.0,
+            release_ms: 120.0,
+            amount: 0.85,
+        },
+        Texture::Infinite {
+            size_ms: 120.0,
+            sustain: 0.995,
+            injection: 0.35,
+        },
     ];
     assert_eq!(textures.len() + 3, TEXTURE_IDS.len());
     for rate in [44_100.0, 48_000.0, 192_000.0] {
         let spec = PrepareSpec::new(rate, 128, BusLayout::StereoToStereo).unwrap();
-        for (texture, id) in textures.into_iter().zip(TEXTURE_IDS.iter().copied()) {
+        let mono_ids = TEXTURE_IDS
+            .iter()
+            .copied()
+            .filter(|id| !matches!(*id, "spatial_drift" | "cross_diffusion" | "dual_tank"));
+        for (texture, id) in textures.into_iter().zip(mono_ids) {
             let effect = Effect::Texture(texture);
             assert_eq!(effect.id(), id);
             assert!(effect.external_only());

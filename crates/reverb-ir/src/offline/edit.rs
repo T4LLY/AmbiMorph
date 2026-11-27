@@ -20,6 +20,7 @@ pub enum Edit {
     },
     Reverse,
     Stretch(Stretch),
+    PitchPreservingStretch(super::PitchPreservingStretch),
     /// Linear amplitude envelope, fades defined in frames of the current stage.
     Envelope {
         fade_in: usize,
@@ -76,6 +77,9 @@ pub fn render_edits(
                 }
             }
             Edit::Stretch(config) => data = stretch(&data, *config, job)?,
+            Edit::PitchPreservingStretch(config) => {
+                data = super::time_stretch::render(&data, rate, *config, job)?;
+            }
             Edit::Envelope { fade_in, fade_out } => {
                 if fade_in.checked_add(*fade_out).is_none_or(|n| n > frames) {
                     return Err(OfflineError::InvalidParameter);

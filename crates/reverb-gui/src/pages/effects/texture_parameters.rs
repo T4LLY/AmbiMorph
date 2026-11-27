@@ -143,6 +143,42 @@ pub(super) fn draw(ui: &mut egui::Ui, t: &mut Texture) {
             knob(ui, "Local stretch", factor, 1.0, 4.0, "x");
             voices(ui, v);
         }
+        Texture::SlowDrift { depth_hz, rate_hz } => {
+            knob(ui, "Shift depth", depth_hz, 0.0, 5.0, "Hz");
+            knob(ui, "Rate", rate_hz, 0.02, 2.0, "Hz");
+        }
+        Texture::Resonance {
+            fundamental_hz,
+            decay_s,
+            amount,
+            harmonics,
+        } => {
+            Knob::new("Fundamental", fundamental_hz, Scale::log(55.0, 880.0))
+                .unit("Hz")
+                .show(ui);
+            knob(ui, "Decay", decay_s, 0.05, 4.0, "s");
+            knob(ui, "Amount", amount, 0.0, 1.0, "");
+            number(ui, "Harmonics", harmonics, 1, 16);
+        }
+        Texture::Swell {
+            rise_ms,
+            release_ms,
+            amount,
+        } => {
+            knob(ui, "Rise", rise_ms, 20.0, 2000.0, "ms");
+            knob(ui, "Release", release_ms, 20.0, 2000.0, "ms");
+            knob(ui, "Amount", amount, 0.0, 1.0, "");
+        }
+        Texture::Infinite {
+            size_ms,
+            sustain,
+            injection,
+        } => {
+            knob(ui, "Size", size_ms, 20.0, 250.0, "ms");
+            knob(ui, "Sustain", sustain, 0.0, 1.0, "");
+            knob(ui, "Injection", injection, 0.05, 1.0, "");
+            ui.label("1.0: continuous recirculation, not capture Freeze.");
+        }
         Texture::Spatial { rate_hz, depth } => {
             Knob::new("Rate", rate_hz, Scale::log(0.02, 3.0))
                 .unit("Hz")

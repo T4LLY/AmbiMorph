@@ -7,8 +7,15 @@ use reverb_engine::chains::ChainDefinition;
 
 const GROUPS: &[(&str, &[&str])] = &[
     ("Cloud", &["cloud_diffuser", "cross_diffusion"]),
-    ("Bloom", &["bloom", "dual_tank"]),
-    ("Motion", &["organic_modulation", "spatial_drift"]),
+    ("Bloom", &["bloom", "dual_tank", "dynamic_swell"]),
+    (
+        "Motion",
+        &[
+            "organic_modulation",
+            "spatial_drift",
+            "slow_frequency_drift",
+        ],
+    ),
     ("Softness", &["dark_velvet", "transient_softener"]),
     (
         "Mist",
@@ -17,11 +24,12 @@ const GROUPS: &[(&str, &[&str])] = &[
             "granular_cloud",
             "reverse_cloud",
             "temporal_stretch",
+            "infinite_texture",
         ],
     ),
     ("Body", &["soft_body"]),
     ("Scatter", &["multi_tap_smear", "multiband_diffusion"]),
-    ("Halo", &["harmonic_halo"]),
+    ("Halo", &["harmonic_halo", "spectral_resonance"]),
 ];
 
 fn average(chain: &ChainDefinition, ids: &[&str]) -> Option<f32> {

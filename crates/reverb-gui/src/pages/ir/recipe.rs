@@ -5,13 +5,14 @@
 use crate::theme;
 use crate::widgets::Field;
 use crate::widgets::waveform::Handles;
-use reverb_ir::offline::{BandDecay, DecayAnalysis, Edit, Stretch};
+use reverb_ir::offline::{BandDecay, DecayAnalysis, Edit, PitchPreservingStretch, Stretch};
 
 pub(crate) fn step_name(edit: &Edit) -> &'static str {
     match edit {
         Edit::Trim { .. } => "Trim",
         Edit::Reverse => "Reverse",
         Edit::Stretch(_) => "Stretch",
+        Edit::PitchPreservingStretch(_) => "Pitch-preserving stretch",
         Edit::Envelope { .. } => "Fade",
         Edit::GainDb(_) => "Gain",
         Edit::BandGain { .. } => "Band gain",
@@ -30,6 +31,10 @@ pub(crate) fn new_step(kind: &str, frames: usize) -> Option<Edit> {
         "Stretch" => Edit::Stretch(Stretch {
             ratio: 1.0,
             sinc_radius: 16,
+        }),
+        "Pitch-preserving stretch" => Edit::PitchPreservingStretch(PitchPreservingStretch {
+            ratio: 1.0,
+            window_ms: 40.0,
         }),
         "Fade" => Edit::Envelope {
             fade_in: 0,
@@ -60,10 +65,11 @@ pub(crate) fn new_step(kind: &str, frames: usize) -> Option<Edit> {
     })
 }
 
-pub(crate) const STEP_KINDS: [&str; 7] = [
+pub(crate) const STEP_KINDS: [&str; 8] = [
     "Trim",
     "Reverse",
     "Stretch",
+    "Pitch-preserving stretch",
     "Fade",
     "Gain",
     "Band gain",
@@ -179,9 +185,24 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
                     .show(ui)
                     .changed();
             });
-            theme::warning(
+            theme::warning(ui, "Varispeed: changes pitch as well as duration.");
+        }
+        Edit::PitchPreservingStretch(config) => {
+            ui.horizontal_wrapped(|ui| {
+                changed |= Field::new("Duration ratio", &mut config.ratio, 0.25..=4.0)
+                    .unit("×")
+                    .speed(0.005)
+                    .decimals(3)
+                    .show(ui)
+                    .changed();
+                changed |= Field::new("Window", &mut config.window_ms, 10.0..=100.0)
+                    .unit("ms")
+                    .show(ui)
+                    .changed();
+            });
+            theme::note(
                 ui,
-                "Varispeed: changes pitch as well as duration (pitch-preserving stretch is not available).",
+                "Offline WSOLA-style stretch; preserves local pitch, with shared channel alignment.",
             );
         }
         Edit::Envelope { fade_in, fade_out } => {

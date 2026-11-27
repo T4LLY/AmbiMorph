@@ -193,6 +193,26 @@ pub(crate) fn insertion(id: &str) -> Option<Effect> {
             factor: 2.5,
             voices: 8,
         }),
+        "slow_frequency_drift" => Effect::Texture(Texture::SlowDrift {
+            depth_hz: 1.2,
+            rate_hz: 0.18,
+        }),
+        "spectral_resonance" => Effect::Texture(Texture::Resonance {
+            fundamental_hz: 220.0,
+            decay_s: 0.7,
+            amount: 0.7,
+            harmonics: 8,
+        }),
+        "dynamic_swell" => Effect::Texture(Texture::Swell {
+            rise_ms: 180.0,
+            release_ms: 120.0,
+            amount: 0.85,
+        }),
+        "infinite_texture" => Effect::Texture(Texture::Infinite {
+            size_ms: 120.0,
+            sustain: 0.995,
+            injection: 0.35,
+        }),
         "spatial_drift" => Effect::Texture(Texture::Spatial {
             rate_hz: 0.18,
             depth: 0.6,
@@ -251,6 +271,10 @@ pub(crate) fn info(id: &str) -> (&'static str, Category) {
         "soft_body" => ("Soft Body", Category::Nonlinear),
         "transient_softener" => ("Transient Softener", Category::Dynamics),
         "temporal_stretch" => ("Temporal Stretch (Texture)", Category::Texture),
+        "slow_frequency_drift" => ("Slow Frequency Drift", Category::Modulation),
+        "spectral_resonance" => ("Spectral Resonance", Category::Spectral),
+        "dynamic_swell" => ("Dynamic Swell", Category::Dynamics),
+        "infinite_texture" => ("Infinite Texture", Category::Texture),
         "spatial_drift" => ("Spatial Drift", Category::Modulation),
         "cross_diffusion" => ("Cross Diffusion", Category::Diffusion),
         "dual_tank" => ("Dual Tank (Auxiliary)", Category::Texture),

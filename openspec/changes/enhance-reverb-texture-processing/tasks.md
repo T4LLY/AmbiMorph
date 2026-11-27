@@ -13,7 +13,7 @@
 - [x] 3.1 Spatial Drift、Cross Diffusion、補助Dual Tank、局所Temporal Stretch Textureを追加する。
 - [x] 3.2 選択チェーンのグループMix Macroを追加し、既存設定・履歴を利用する。
 - [x] 3.3 ステレオ結合・リセット・設定互換性・配置制限のテストを追加する。
-- [ ] 3.4 全体の独立時間伸縮、残りの特殊FXを設計する（Dual Tankは5、複数パラメーターMacroは4）。
+- [x] 3.4 有限長ソースの独立時間伸縮、残りの特殊FXを設計する（6。ライブ全体の非等速処理は対象外、Dual Tankは5、複数パラメーターMacroは4）。
 - [x] 3.5 v0.1.8のコンパイル・テスト（ユーザー報告：エラーなし）。
 - [ ] 3.6 v0.1.8の音響・負荷実測を実行する。
 
@@ -28,3 +28,9 @@
 - [x] 5.2 両タンクの帰還FX・Freeze・グラフ遷移・状態集計を整備する。
 - [x] 5.3 旧設定、二つの残響、更新契約、Freeze、音声スレッドの確保禁止のテストを追加する。
 - [ ] 5.4 CI・OpenSpec strict・DAW試聴・CPU負荷を検証する。
+
+## 6. Special textures and finite-source stretch
+- [x] 6.1 Slow Frequency Drift、Spectral Resonance、Dynamic Swell、Infinite Textureを外部FXとMacroに追加する。
+- [x] 6.2 既存Varispeedと別の有限長IR向けWSOLA系時間伸縮をGUIとオフライン処理へ追加する。
+- [x] 6.3 リセット、有限出力、持続動作、ピッチ・長さ、チャンネル整合、資源制限のテストを追加する。
+- [ ] 6.4 CI・OpenSpec strict・DAW試聴・実測を行う。

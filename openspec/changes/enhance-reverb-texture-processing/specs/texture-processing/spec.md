@@ -96,3 +96,33 @@ Network設定 SHALL 独立した二つのFDNの後期残響を並列合成する
 #### Scenario: 不正なTank B設定
 - **WHEN** Balance、Size ratio又は生成遅延長が許容範囲外である
 - **THEN** 設定を拒否し、稼働中のグラフを置換しない
+
+### Requirement: 追加の特殊Texture FX
+外部Wet FX SHALL Slow Frequency Drift、Spectral Resonance、Dynamic Swell、Infinite Textureを試験用として提供する。これらは帰還ラインに割り当てられない。既存のグループMix及びShapeの操作対象に含める。
+
+#### Scenario: 緩やかな音色の変化
+- **WHEN** Slow Frequency Drift又はSpectral Resonanceを有効にする
+- **THEN** 前者は連続位相の低速周波数シフト、後者は指定された倍音の減衰共振を行う
+
+#### Scenario: Dynamic Swell
+- **WHEN** Dynamic Swellに持続する信号を入力する
+- **THEN** 入力依存の包絡によって立ち上がりを抑え、設定されたRiseに従いゲインを回復する
+
+#### Scenario: Infinite Texture
+- **WHEN** Sustainを1にする
+- **THEN** 有界な内部遅延と直交混合による継続的な再循環を行い、入力を引き続き受け付ける。これはメインFDNのFreeze又はキャプチャFreezeではない
+
+#### Scenario: リセットと配置
+- **WHEN** 追加FXをリセットする又は帰還チェーンに配置する
+- **THEN** リセットは準備直後の状態へ戻し、帰還への配置は拒否する
+
+### Requirement: 有限長IRのピッチ維持時間伸縮
+IRの非破壊編集 SHALL 既存Varispeedとは別のPitch-preserving stretchを提供する。ライブ入力の全体テンポ変更は要求しない。
+
+#### Scenario: 時間長の変更
+- **WHEN** 有効な比率でピッチ維持時間伸縮を実行する
+- **THEN** 指定した比率のフレーム数へ変更し、共有チャンネル位置による波形整合と重複合成で局所的なピッチを維持する。厳密な全信号の音高保存を保証しない
+
+#### Scenario: 既存レシピと制限
+- **WHEN** 旧Varispeedレシピを読む又は新しい処理が資源制限に達する
+- **THEN** 旧処理の挙動を維持し、新規処理も既存オフラインJobのフレーム・作業量制限とキャンセルを尊重する

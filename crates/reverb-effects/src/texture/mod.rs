@@ -1,6 +1,7 @@
 //! Feed-forward texture processors. Feedback certification is deliberately separate.
 mod diffusion;
 mod grains;
+mod special;
 mod spectral;
 mod stereo;
 mod tank;
@@ -30,6 +31,10 @@ pub const TEXTURE_IDS: &[&str] = &[
     "spatial_drift",
     "cross_diffusion",
     "dual_tank",
+    "slow_frequency_drift",
+    "spectral_resonance",
+    "dynamic_swell",
+    "infinite_texture",
 ];
 
 #[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
@@ -97,6 +102,26 @@ pub enum Texture {
         factor: f32,
         voices: usize,
     },
+    SlowDrift {
+        depth_hz: f32,
+        rate_hz: f32,
+    },
+    Resonance {
+        fundamental_hz: f32,
+        decay_s: f32,
+        amount: f32,
+        harmonics: usize,
+    },
+    Swell {
+        rise_ms: f32,
+        release_ms: f32,
+        amount: f32,
+    },
+    Infinite {
+        size_ms: f32,
+        sustain: f32,
+        injection: f32,
+    },
     Spatial {
         rate_hz: f32,
         depth: f32,
@@ -155,6 +180,23 @@ const BODY_PARAMS: &[ModuleParameter] = &[p("drive", F, "ratio"), COLOR];
 const SOFTENER_PARAMS: &[ModuleParameter] = &[p("attack_ms", F, "ms"), p("amount", F, "ratio")];
 
 const STRETCH_PARAMS: &[ModuleParameter] = &[GRAIN, p("factor", F, "ratio"), VOICES];
+const DRIFT_PARAMS: &[ModuleParameter] = &[p("depth_hz", F, "Hz"), p("rate_hz", F, "Hz")];
+const RESONANCE_PARAMS: &[ModuleParameter] = &[
+    p("fundamental_hz", F, "Hz"),
+    p("decay_s", F, "s"),
+    p("amount", F, "ratio"),
+    p("harmonics", I, "count"),
+];
+const SWELL_PARAMS: &[ModuleParameter] = &[
+    p("rise_ms", F, "ms"),
+    p("release_ms", F, "ms"),
+    p("amount", F, "ratio"),
+];
+const INFINITE_PARAMS: &[ModuleParameter] = &[
+    p("size_ms", F, "ms"),
+    p("sustain", F, "ratio"),
+    p("injection", F, "ratio"),
+];
 const SPATIAL_PARAMS: &[ModuleParameter] = &[p("rate_hz", F, "Hz"), p("depth", F, "ratio")];
 const CROSS_PARAMS: &[ModuleParameter] =
     &[SMEAR, p("diffusion", F, "ratio"), p("coupling", F, "ratio")];
@@ -181,6 +223,10 @@ impl Texture {
             Self::Body { .. } => "soft_body",
             Self::Softener { .. } => "transient_softener",
             Self::Stretch { .. } => "temporal_stretch",
+            Self::SlowDrift { .. } => "slow_frequency_drift",
+            Self::Resonance { .. } => "spectral_resonance",
+            Self::Swell { .. } => "dynamic_swell",
+            Self::Infinite { .. } => "infinite_texture",
             Self::Spatial { .. } => "spatial_drift",
             Self::Cross { .. } => "cross_diffusion",
             Self::DualTank { .. } => "dual_tank",
@@ -201,6 +247,10 @@ impl Texture {
             Self::Body { .. } => BODY_PARAMS,
             Self::Softener { .. } => SOFTENER_PARAMS,
             Self::Stretch { .. } => STRETCH_PARAMS,
+            Self::SlowDrift { .. } => DRIFT_PARAMS,
+            Self::Resonance { .. } => RESONANCE_PARAMS,
+            Self::Swell { .. } => SWELL_PARAMS,
+            Self::Infinite { .. } => INFINITE_PARAMS,
             Self::Spatial { .. } => SPATIAL_PARAMS,
             Self::Cross { .. } => CROSS_PARAMS,
             Self::DualTank { .. } => TANK_PARAMS,
@@ -237,6 +287,23 @@ impl Texture {
                 factor,
                 voices,
             } => temporal::prepare(spec, grain_ms, factor, voices),
+            Self::SlowDrift { depth_hz, rate_hz } => special::drift(spec, depth_hz, rate_hz),
+            Self::Resonance {
+                fundamental_hz,
+                decay_s,
+                amount,
+                harmonics,
+            } => special::resonance(spec, fundamental_hz, decay_s, amount, harmonics),
+            Self::Swell {
+                rise_ms,
+                release_ms,
+                amount,
+            } => special::swell(spec, rise_ms, release_ms, amount),
+            Self::Infinite {
+                size_ms,
+                sustain,
+                injection,
+            } => special::infinite(spec, size_ms, sustain, injection),
             Self::Spatial { .. } | Self::Cross { .. } | Self::DualTank { .. } => {
                 Err(PrepareError::UnsupportedConfiguration)
             }

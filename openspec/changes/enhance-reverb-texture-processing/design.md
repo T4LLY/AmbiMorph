@@ -26,3 +26,7 @@ Texture Macroは選択チェーンの既存の有効スロットを対象とし�
 ## Main Dual Tank (v0.1.10)
 既存メインFDN Aと独立したFDN Bを、同じ入力拡散の後に並列配置する。初期反射、Pre/Post/Parallel FX、入出力EQ、Dry/Wetは共有し、late出力のみ線形Balance (A: 1-b, B: b) で合成する。タンク間帰還は行わない。両タンクはBalanceの端点でも処理する。Bは独立Seed (試験初期値137) とSize ratio (0.5～2.0、初期値1.4) により遅延長を生成する。Aの手動長・LockはBには適用せず、生成したBの長さが1～1000msを外れる設定は拒否する。ライン数・拡散方式・Decay・Spatial・帰還チェーン定義は共有し、DSP状態は独立にprepareする。旧設定はBなしとし、既存候補は変更しない。
 GUIのNetworkに切替・Seed・Size・Balance (初期値0.5)・Bの遅延一覧を追加する。ライン編集はAのみ。Dual時のチェーン変更も全Wetグラフの準備・既存遷移で両タンクへ適用し、片側だけの更新は拒否する。Balanceも現段階ではグラフ変更として扱うため、残響を再構築する。Freezeは両タンクの可否を事前検証してから適用し、グラフ遷移中は保留する。故障と補償は両タンクを評価し、FXメモリは遷移中の旧グラフも含む。既存の補助Dual Tankは変更しない。CPU負荷・音質は要実測。
+
+## Special textures and finite-source stretch (v0.1.11)
+Slow Frequency Driftは固定128サンプル半長のHilbert FIRと低速正弦波で連続的に変化する周波数シフト（Depth 0～5Hz、Rate 0.02～2Hz）。Spectral Resonanceは55～880Hzの基本周波数と1～16倍音の複素共振器、Decay 0.05～4秒、Amount 0～1。Dynamic Swellはピークと遅い包絡の比による入力ゲイン整形（Rise/Release 20～2000ms、Amount 0～1）で、残響を生成するBloomとは別の処理。Infinite Textureは四つの固定遅延（Size 20～250ms）、直交Hadamard帰還、Sustain 0～1、Injection 0.05～1、連続ソフト制限を用いる。Sustain 1では小信号が再循環し続けるが、入力の加算と制限器で内容は変化する。キャプチャFreezeやメインFDNのFreezeと独立し、グラフ変更・リセットで初期状態に戻る。すべて外部FX専用で既存Macroへ割り当てる。パラメーター範囲と初期値は試験値で、既存設定や候補を変更しない。
+有限長IRの独立時間伸縮は、既存Stretch（Varispeed）を維持し、別のPitchPreservingStretch編集として追加する。0.25～4倍の長さと10～100msの窓長を指定し、前後の窓を固定したWSOLA系の局所相関探索・重複合成を行う。チャンネル間の位置は共有し、入力長に応じて窓を短縮する。短すぎる素材は拒否、比率1は恒等。既存Jobの資源制限・キャンセル・非破壊処理・レシピ版を使用する。既存Varispeedの意味やアルゴリズムを変更しない。連続ライブ入出力のサンプル数は固定なので、無限に続く全体の非等速時間伸縮は実装しない。局所Temporal Stretchは従来通り。音質、CPU負荷、ピッチ維持精度は要実測。

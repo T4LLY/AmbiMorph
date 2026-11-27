@@ -61,6 +61,28 @@ impl Mapping {
                 self.float(depth_ms, 0.05, 5.0);
                 self.float(rate_hz, 0.02, 3.0);
             }
+            Texture::SlowDrift { depth_hz, rate_hz } => {
+                self.float(depth_hz, 0.0, 5.0);
+                self.float(rate_hz, 0.02, 2.0);
+            }
+            Texture::Resonance {
+                decay_s, amount, ..
+            } => {
+                self.float(decay_s, 0.05, 4.0);
+                self.float(amount, 0.0, 1.0);
+            }
+            Texture::Swell {
+                rise_ms, amount, ..
+            } => {
+                self.float(rise_ms, 20.0, 2000.0);
+                self.float(amount, 0.0, 1.0);
+            }
+            Texture::Infinite {
+                size_ms, sustain, ..
+            } => {
+                self.float(size_ms, 20.0, 250.0);
+                self.float(sustain, 0.0, 1.0);
+            }
             Texture::Spatial { rate_hz, depth } => {
                 self.float(rate_hz, 0.02, 3.0);
                 self.float(depth, 0.0, 1.0);

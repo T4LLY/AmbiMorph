@@ -195,7 +195,7 @@ impl Network {
         self.chains.get_mut(line)?.reclaim()
     }
 
-    pub fn set_freeze(&mut self, settings: FreezeSettings) -> Result<(), FreezeError> {
+    pub fn validate_freeze(&self, settings: FreezeSettings) -> Result<(), FreezeError> {
         if settings.mode != FreezeMode::Off {
             if !self.freeze_supported || self.faulted() {
                 return Err(FreezeError::UnsupportedNetwork);
@@ -211,6 +211,12 @@ impl Network {
                 return Err(FreezeError::IncompatibleChain);
             }
         }
+        let mut candidate = self.freeze;
+        candidate.set(settings)
+    }
+
+    pub fn set_freeze(&mut self, settings: FreezeSettings) -> Result<(), FreezeError> {
+        self.validate_freeze(settings)?;
         self.freeze.set(settings)
     }
 
@@ -234,6 +240,8 @@ impl Network {
 
     pub fn process(&mut self, input: [f32; 2]) -> [f32; 2] {
         if self.faulted() {
+            // Complete a Freeze ramp even when this tank cannot emit audio.
+            self.freeze.tick();
             return [0.0; 2];
         }
         self.has_processed = true;

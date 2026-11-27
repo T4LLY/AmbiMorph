@@ -69,7 +69,7 @@ impl LiveEdit {
                 return false;
             }
         }
-        if !allow_start || !channel.retirement_available() || engine.network().freeze_active() {
+        if !allow_start || !channel.retirement_available() || engine.freeze_active() {
             return false;
         }
         let Some(mut update) = channel.take_latest() else {
@@ -80,6 +80,7 @@ impl LiveEdit {
                 self.graph = engine.replace_wet(wet, samples);
                 self.graph
             }
+            UpdateKind::Chains(_) if engine.secondary_network().is_some() => false,
             UpdateKind::Chains(chains) => {
                 let network = engine.network_mut();
                 if network.faulted()

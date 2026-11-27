@@ -2,13 +2,22 @@
 use crate::audio::PrepareSpec;
 use crate::delay::Delay;
 use crate::eq::{EqBand, StereoEq};
+use crate::freeze::{FreezeError, FreezeSettings};
 use crate::network::{Network, NetworkConfig, NetworkError};
 use crate::reflections::{ReflectionConfig, Reflections};
 use crate::temporal::{Exciter, InputDiffusion, InputDiffusionConfig, TemporalConfig};
 
 #[derive(Clone, Debug)]
+pub struct SecondaryTankConfig {
+    pub network: NetworkConfig,
+    /// Linear share of the late output. Both tanks remain excited.
+    pub balance: f32,
+}
+
+#[derive(Clone, Debug)]
 pub struct WetConfig {
     pub network: NetworkConfig,
+    pub secondary: Option<SecondaryTankConfig>,
     pub reflections: ReflectionConfig,
     pub pre_delay_ms: f32,
     pub temporal: TemporalConfig,
@@ -30,6 +39,7 @@ pub enum WetError {
 #[derive(Debug)]
 pub struct WetPath {
     network: Network,
+    secondary: Option<(Network, f32)>,
     reflections: Reflections,
     predelay: Option<[Delay; 2]>,
     exciter: Exciter,
@@ -51,9 +61,21 @@ impl WetPath {
         {
             return Err(WetError::InvalidParameter);
         }
+        let secondary = config
+            .secondary
+            .as_ref()
+            .map(|tank| {
+                if !(0.0..=1.0).contains(&tank.balance) {
+                    return Err(WetError::InvalidParameter);
+                }
+                let network = Network::prepare(spec, &tank.network).map_err(WetError::Network)?;
+                Ok((network, tank.balance))
+            })
+            .transpose()?;
         let samples = (config.pre_delay_ms * rate / 1000.0).round() as usize;
         Ok(Self {
             network: Network::prepare(spec, &config.network).map_err(WetError::Network)?,
+            secondary,
             exciter: Exciter::prepare(&config.temporal, rate).ok_or(WetError::InvalidParameter)?,
             input_diffusion: InputDiffusion::prepare(&config.input_diffusion, rate)
                 .ok_or(WetError::InvalidParameter)?,
@@ -77,8 +99,53 @@ impl WetPath {
         &mut self.network
     }
 
+    pub fn secondary_network(&self) -> Option<&Network> {
+        self.secondary.as_ref().map(|(network, _)| network)
+    }
+
+    pub fn secondary_network_mut(&mut self) -> Option<&mut Network> {
+        self.secondary.as_mut().map(|(network, _)| network)
+    }
+
+    pub fn set_freeze(&mut self, settings: FreezeSettings) -> Result<(), FreezeError> {
+        self.network.validate_freeze(settings)?;
+        if let Some(secondary) = self.secondary_network() {
+            secondary.validate_freeze(settings)?;
+        }
+        self.network.set_freeze(settings)?;
+        if let Some(secondary) = self.secondary_network_mut() {
+            secondary.set_freeze(settings)?;
+        }
+        Ok(())
+    }
+
+    pub fn freeze_active(&self) -> bool {
+        self.network.freeze_active() || self.secondary_network().is_some_and(Network::freeze_active)
+    }
+
+    pub fn active_modules(&self) -> usize {
+        self.network.active_modules() + self.secondary_network().map_or(0, Network::active_modules)
+    }
+
+    pub fn chain_memory_bytes(&self) -> usize {
+        self.network.chain_memory_bytes()
+            + self
+                .secondary_network()
+                .map_or(0, Network::chain_memory_bytes)
+    }
+
+    pub fn chain_transition_active(&self) -> bool {
+        self.network.chain_transition_active()
+            || self
+                .secondary_network()
+                .is_some_and(Network::chain_transition_active)
+    }
+
     pub fn reset(&mut self) {
         self.network.reset();
+        if let Some(secondary) = self.secondary_network_mut() {
+            secondary.reset();
+        }
         self.reflections.reset();
         self.input_eq.reset();
         self.output_eq.reset();
@@ -90,10 +157,13 @@ impl WetPath {
     }
 
     pub fn compensation(&self) -> f32 {
-        self.network.compensation()
+        self.secondary_network()
+            .map_or(self.network.compensation(), |secondary| {
+                self.network.compensation().min(secondary.compensation())
+            })
     }
     pub fn faulted(&self) -> bool {
-        self.network.faulted()
+        self.network.faulted() || self.secondary_network().is_some_and(Network::faulted)
     }
 
     pub fn process(&mut self, x: [f32; 2]) -> [f32; 2] {
@@ -114,9 +184,12 @@ impl WetPath {
         let excitation = self
             .exciter
             .process([x[0] + early[0] * send, x[1] + early[1] * send]);
-        let late = self
-            .network
-            .process(self.input_diffusion.process(excitation));
+        let excitation = self.input_diffusion.process(excitation);
+        let mut late = self.network.process(excitation);
+        if let Some((secondary, balance)) = &mut self.secondary {
+            let b = secondary.process(excitation);
+            late = std::array::from_fn(|i| late[i] * (1.0 - *balance) + b[i] * *balance);
+        }
         let wet = self.network.widen([
             early[0] * self.early_gain + late[0] * self.late_gain,
             early[1] * self.early_gain + late[1] * self.late_gain,

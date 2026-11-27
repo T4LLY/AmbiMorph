@@ -49,6 +49,7 @@ pub fn preview_config(
             decay: DecayCurve::flat(3.0),
             spatial: SpatialConfig::seeded(42, 1.0),
         },
+        secondary: None,
         reflections: ReflectionConfig::Off,
         temporal: TemporalConfig::default(),
         input_diffusion: InputDiffusionConfig::default(),

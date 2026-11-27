@@ -101,6 +101,7 @@ fn parametric_decay_points_and_bypass() {
 fn reflection_send_changes_only_late_network_input() {
     let mut c = WetConfig {
         network: config(),
+        secondary: None,
         reflections: ReflectionConfig::MultiTap {
             taps: vec![Tap {
                 samples: 10,

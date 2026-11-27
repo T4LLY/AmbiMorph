@@ -73,3 +73,26 @@ Preset Browser SHALL 既存候補を保持したまま7つのTexture試聴候補
 #### Scenario: 試聴
 - **WHEN** ユーザーがTexture候補を試聴する
 - **THEN** 既存Full presetの検証・適用・復元経路を使い、Texture FXを外部Wet経路にのみ配置する
+
+### Requirement: メインFDNのDual Tank
+Network設定 SHALL 独立した二つのFDNの後期残響を並列合成する任意のモードを提供する。初期反射と外部Wet FXは共有し、既存の補助Dual Tankとは独立する。
+
+#### Scenario: 旧設定
+- **WHEN** Dual Tankのない旧設定を読み込む
+- **THEN** Single Tankのまま従来の信号経路を維持する
+
+#### Scenario: 二つの残響
+- **WHEN** Main Dual Tankを有効にする
+- **THEN** Tank BのSeedとSize ratioによる独立した遅延状態を準備し、線形Balanceで二つの後期残響を合成する
+
+#### Scenario: チェーン編集
+- **WHEN** Main Dual Tankで帰還チェーンを変更する
+- **THEN** 両タンクの独立したFX状態を制御側で準備し、全Wetグラフ遷移で適用する
+
+#### Scenario: Freeze
+- **WHEN** Main Dual TankでFreezeを操作する
+- **THEN** 両タンクの適合性を先に検証し、両方への適用又は両方の拒否とする
+
+#### Scenario: 不正なTank B設定
+- **WHEN** Balance、Size ratio又は生成遅延長が許容範囲外である
+- **THEN** 設定を拒否し、稼働中のグラフを置換しない

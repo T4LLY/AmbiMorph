@@ -1,6 +1,7 @@
 use crate::handoff::AudioHandoff;
 use crate::transition::{PreparedWet, WetTransition};
 use reverb_core::audio::{BusLayout, PrepareSpec};
+use reverb_core::freeze::{FreezeError, FreezeSettings};
 use reverb_core::network::Network;
 use reverb_core::wet::{WetConfig, WetError};
 use reverb_parameters::{DEFAULT_SMOOTHING_MS, ScalarId};
@@ -88,14 +89,30 @@ impl Reverb {
     }
 
     pub fn compensation(&self) -> f32 {
-        self.wet.network().compensation()
+        self.wet.compensation()
     }
     pub fn faulted(&self) -> bool {
-        self.wet.network().faulted()
+        self.wet.faulted()
     }
 
     pub fn fx_memory_bytes(&self) -> usize {
-        self.wet.fx_memory_bytes() + self.wet.network().chain_memory_bytes()
+        self.wet.fx_memory_bytes()
+    }
+
+    pub fn secondary_network(&self) -> Option<&Network> {
+        self.wet.secondary_network()
+    }
+
+    pub fn active_modules(&self) -> usize {
+        self.wet.active_modules()
+    }
+
+    pub fn freeze_active(&self) -> bool {
+        self.wet.freeze_active()
+    }
+
+    pub fn set_freeze(&mut self, settings: FreezeSettings) -> Result<(), FreezeError> {
+        self.wet.set_freeze(settings)
     }
 
     pub fn network(&self) -> &Network {

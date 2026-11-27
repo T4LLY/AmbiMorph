@@ -30,7 +30,7 @@ pub enum FreezeError {
     TransitionBusy,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Freeze {
     settings: FreezeSettings,
     amount: f32,

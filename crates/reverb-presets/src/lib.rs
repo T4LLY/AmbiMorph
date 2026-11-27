@@ -5,7 +5,7 @@ mod settings;
 mod texture_candidates;
 pub use factory::{AUDITION_NAMES, audition};
 pub use scoped::{History, Preset, Scope};
-pub use settings::{NetworkSettings, Reflections, Settings};
+pub use settings::{DualTankSettings, NetworkSettings, Reflections, Settings};
 
 use reverb_parameters::ScalarId;
 use serde::{Deserialize, Serialize};

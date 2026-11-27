@@ -170,7 +170,7 @@ impl Plugin for AmbiMorph {
                 2 => FreezeMode::Dynamic,
                 _ => FreezeMode::Off,
             };
-            match engine.network_mut().set_freeze(FreezeSettings {
+            match engine.set_freeze(FreezeSettings {
                 mode,
                 input_blend: 0.0,
                 leakage: 0.0,
@@ -217,7 +217,7 @@ impl Plugin for AmbiMorph {
         }
         self.telemetry
             .modules
-            .store(engine.network().active_modules() as u32, Relaxed);
+            .store(engine.active_modules() as u32, Relaxed);
         self.telemetry
             .memory
             .store(engine.fx_memory_bytes() as u64, Relaxed);

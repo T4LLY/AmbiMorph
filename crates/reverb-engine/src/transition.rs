@@ -3,6 +3,7 @@
 use crate::chains::ChainAssignments;
 use crate::wet_fx::WetFx;
 use reverb_core::audio::{BusLayout, PrepareSpec};
+use reverb_core::freeze::{FreezeError, FreezeSettings};
 use reverb_core::network::Network;
 use reverb_core::wet::{WetConfig, WetError, WetPath};
 
@@ -49,6 +50,15 @@ impl PreparedWet {
     pub fn network_mut(&mut self) -> &mut Network {
         self.path.network_mut()
     }
+    pub fn secondary_network(&self) -> Option<&Network> {
+        self.path.secondary_network()
+    }
+    pub fn secondary_network_mut(&mut self) -> Option<&mut Network> {
+        self.path.secondary_network_mut()
+    }
+    fn memory_bytes(&self) -> usize {
+        self.fx.memory_bytes() + self.path.chain_memory_bytes()
+    }
 }
 
 #[derive(Debug)]
@@ -78,13 +88,36 @@ impl WetTransition {
         self.active.network_mut()
     }
     pub(crate) fn fx_memory_bytes(&self) -> usize {
-        self.active.fx.memory_bytes() + self.old.as_ref().map_or(0, |old| old.fx.memory_bytes())
+        self.active.memory_bytes() + self.old.as_deref().map_or(0, PreparedWet::memory_bytes)
+    }
+    pub(crate) fn secondary_network(&self) -> Option<&Network> {
+        self.active.secondary_network()
+    }
+    pub(crate) fn compensation(&self) -> f32 {
+        self.active.path.compensation()
+    }
+    pub(crate) fn faulted(&self) -> bool {
+        self.active.path.faulted()
+    }
+    pub(crate) fn active_modules(&self) -> usize {
+        self.active.path.active_modules()
+    }
+    pub(crate) fn freeze_active(&self) -> bool {
+        self.active.path.freeze_active()
+    }
+    pub(crate) fn set_freeze(&mut self, settings: FreezeSettings) -> Result<(), FreezeError> {
+        if self.remaining != 0 {
+            return Err(FreezeError::TransitionBusy);
+        }
+        self.pristine = false;
+        self.active.path.set_freeze(settings)
     }
     pub(crate) fn occupied(&self) -> bool {
         self.old.is_some()
     }
     pub(crate) fn replace(&mut self, next: &mut Option<Box<PreparedWet>>, samples: u32) -> bool {
         if self.old.is_some()
+            || self.freeze_active()
             || samples == 0
             || !next
                 .as_ref()
@@ -122,9 +155,9 @@ impl WetTransition {
             if self.pristine
                 && x == [0.0; 2]
                 && self.active.fx.is_empty()
-                && self.active.network().active_modules() == 0
-                && !self.active.network().freeze_active()
-                && !self.active.network().chain_transition_active()
+                && self.active.path.active_modules() == 0
+                && !self.active.path.freeze_active()
+                && !self.active.path.chain_transition_active()
             {
                 return [0.0; 2];
             }

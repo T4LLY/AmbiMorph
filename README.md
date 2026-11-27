@@ -1,6 +1,6 @@
 # AmbiMorph
 
-Lightweight semi-modular algorithmic reverb. Current development version: 0.1.9.
+Lightweight semi-modular algorithmic reverb. Current development version: 0.1.10.
 
 Phase 4 connected the editor to the prepared DSP. The product editor redesign
 (`openspec/changes/redesign-product-editor/`) replaces the Apply button: Mix is

@@ -154,3 +154,63 @@ fn chain_handoff_with_block_effect_does_not_allocate_or_free_on_audio() {
     assert_eq!(OPERATIONS.with(Cell::get), 0);
     assert!(control.reclaim().is_some());
 }
+
+#[test]
+fn main_dual_tank_transition_does_not_allocate_or_free_on_audio() {
+    use reverb_core::wet::SecondaryTankConfig;
+    use reverb_engine::{
+        Reverb, handoff::ownership_channel, preview::preview_config, transition::PreparedWet,
+    };
+    use reverb_parameters::{DelayLines, DiffusionEngine};
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let cfg = preview_config(spec, DelayLines::Eight, DiffusionEngine::Matrix).unwrap();
+    let mut dual = cfg.clone();
+    dual.secondary = Some(SecondaryTankConfig {
+        network: cfg.network.clone(),
+        balance: 0.5,
+    });
+    let mut engine = Reverb::prepare(spec, &cfg, 30.0).unwrap();
+    let (mut control, mut audio) = ownership_channel();
+    control.submit_latest(PreparedWet::prepare(spec, &dual).unwrap());
+    OPERATIONS.with(|counter| counter.set(0));
+    TRACKING.with(|flag| flag.set(true));
+    assert!(engine.service_graph(&mut audio, 128));
+    for _ in 0..4096 {
+        black_box(engine.process_frame(0.25, -0.25));
+    }
+    assert!(!engine.service_graph(&mut audio, 128));
+    engine.reset();
+    TRACKING.with(|flag| flag.set(false));
+    assert_eq!(OPERATIONS.with(Cell::get), 0);
+    assert!(control.reclaim().is_some());
+    assert!(engine.secondary_network().is_some());
+}
+
+#[test]
+fn dual_freeze_rejects_both_when_secondary_is_incompatible() {
+    use reverb_core::freeze::{FreezeError, FreezeMode, FreezeSettings};
+    use reverb_core::wet::SecondaryTankConfig;
+    use reverb_engine::{Reverb, preview::preview_config};
+    use reverb_parameters::{DelayLines, DiffusionEngine};
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let mut cfg = preview_config(spec, DelayLines::Eight, DiffusionEngine::Matrix).unwrap();
+    let other = preview_config(spec, DelayLines::Eight, DiffusionEngine::AllPass).unwrap();
+    cfg.secondary = Some(SecondaryTankConfig {
+        network: other.network,
+        balance: 0.5,
+    });
+    let mut engine = Reverb::prepare(spec, &cfg, 100.0).unwrap();
+    assert_eq!(
+        engine.set_freeze(FreezeSettings {
+            mode: FreezeMode::Static,
+            input_blend: 0.0,
+            leakage: 0.0,
+            evolution: 0.0,
+            max_restore_gain: 1.0,
+            transition_samples: 16,
+        }),
+        Err(FreezeError::UnsupportedNetwork)
+    );
+    assert!(!engine.network().freeze_active());
+    assert!(!engine.secondary_network().unwrap().freeze_active());
+}

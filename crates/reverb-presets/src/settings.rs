@@ -1,11 +1,12 @@
 //! Persisted control-side settings. No runtime DSP buffers or host objects.
 use reverb_core::audio::PrepareSpec;
 use reverb_core::decay::DecayCurve;
-use reverb_core::delay::{DelayPlan, Distribution, MAX_LINES};
+use reverb_core::delay::{DelayLengths, DelayPlan, Distribution, MAX_LINES};
 use reverb_core::diffusion::DiffusionConfig;
 use reverb_core::module::ModuleDefinition;
 use reverb_core::reflections::{ReflectionConfig, first_order_images, multi_taps};
 use reverb_core::spatial::SpatialConfig;
+use reverb_core::wet::SecondaryTankConfig;
 use reverb_engine::chains::ChainAssignments;
 use reverb_engine::live::{PreparedUpdate, UpdateKind};
 use reverb_engine::preview::preview_config;
@@ -15,11 +16,31 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
+pub struct DualTankSettings {
+    pub seed: u64,
+    pub size_ratio: f32,
+    pub balance: f32,
+}
+
+impl Default for DualTankSettings {
+    fn default() -> Self {
+        Self {
+            seed: 137,
+            size_ratio: 1.4,
+            balance: 0.5,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
 pub struct NetworkSettings {
     pub lines: DelayLines,
     pub engine: DiffusionEngine,
     pub generator_version: u32,
     pub delays: DelayPlan,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dual_tank: Option<DualTankSettings>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -53,6 +74,7 @@ impl Default for Settings {
                 lines: DelayLines::Eight,
                 engine: DiffusionEngine::Matrix,
                 generator_version: DelayPlan::GENERATOR_VERSION,
+                dual_tank: None,
                 delays: DelayPlan {
                     seed: 42,
                     size: 1.0,
@@ -91,6 +113,29 @@ impl NetworkSettings {
         Ok(plan)
     }
 
+    /// Tank B uses the generator controls but not Tank A's manual overrides.
+    pub fn secondary_lengths(&self, rate: f32) -> Result<Option<DelayLengths>, String> {
+        let Some(tank) = &self.dual_tank else {
+            return Ok(None);
+        };
+        if !(0.5..=2.0).contains(&tank.size_ratio) || !(0.0..=1.0).contains(&tank.balance) {
+            return Err("Invalid Dual Tank size ratio or balance".into());
+        }
+        let mut plan = self.delays.clone();
+        plan.seed = tank.seed;
+        plan.locked = [false; MAX_LINES];
+        plan.manual_ms = [None; MAX_LINES];
+        plan.regenerate(rate, self.lines)
+            .map_err(|e| format!("Tank B delay: {e:?}"))?;
+        let mut ms = [0.0; MAX_LINES];
+        for (dst, src) in ms.iter_mut().zip(plan.manual_ms).take(self.lines.count()) {
+            *dst = src.ok_or("Missing Tank B delay")? * tank.size_ratio;
+        }
+        DelayLengths::new(rate, self.lines, &ms[..self.lines.count()])
+            .map(Some)
+            .map_err(|e| format!("Tank B delay: {e:?}"))
+    }
+
     pub fn regenerate(&mut self, rate: f32) -> Result<(), String> {
         self.delays
             .regenerate(rate, self.lines)
@@ -108,7 +153,10 @@ impl Settings {
         let mut base = self.clone();
         base.mix = previous.mix;
         base.chains = previous.chains.clone();
-        let kind = if &base != previous || self.chains.external_changed(&previous.chains) {
+        let kind = if &base != previous
+            || self.chains.external_changed(&previous.chains)
+            || (self.network.dual_tank.is_some() && self.chains != previous.chains)
+        {
             UpdateKind::Graph(Some(self.prepare(spec)?))
         } else if self.chains != previous.chains {
             // Validate the whole candidate before committing any line edit.
@@ -219,6 +267,20 @@ impl Settings {
         }
         config.network.decay = self.decay.clone();
         config.network.spatial = self.spatial.clone();
+        if let (Some(tank), Some(lengths)) = (
+            &self.network.dual_tank,
+            self.network.secondary_lengths(rate)?,
+        ) {
+            let mut network = config.network.clone();
+            network.lengths = lengths;
+            if let DiffusionConfig::Scattering { seed, .. } = &mut network.diffusion {
+                *seed = tank.seed;
+            }
+            config.secondary = Some(SecondaryTankConfig {
+                network,
+                balance: tank.balance,
+            });
+        }
         config.pre_delay_ms = self.pre_delay_ms;
         config.input_gain_db = self.input_gain_db;
         config.reflections = match self.reflections {
@@ -253,6 +315,11 @@ impl Settings {
         self.chains
             .install(spec, wet.network_mut())
             .map_err(|e| format!("FX assignment: {e:?}"))?;
+        if let Some(secondary) = wet.secondary_network_mut() {
+            self.chains
+                .install(spec, secondary)
+                .map_err(|e| format!("Tank B FX assignment: {e:?}"))?;
+        }
         wet.install_wet_fx(spec, &self.chains)
             .map_err(|e| format!("Wet FX: {e:?}"))?;
         Ok(wet)

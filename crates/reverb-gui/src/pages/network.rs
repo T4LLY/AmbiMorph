@@ -65,6 +65,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 });
             });
             theme::note(ui, engine_note(draft.network.engine));
+            dual_tank_controls(ui, &mut draft.network, rate);
             ui.horizontal_wrapped(|ui| {
                 Field::new("Seed", &mut draft.network.delays.seed, 0..=u64::MAX)
                     .speed(1.0)
@@ -304,4 +305,46 @@ fn inspector_multi(
             }
         }
     });
+}
+
+fn dual_tank_controls(ui: &mut egui::Ui, network: &mut reverb_presets::NetworkSettings, rate: f32) {
+    let mut enabled = network.dual_tank.is_some();
+    if ui.checkbox(&mut enabled, "Main Dual Tank").changed() {
+        network.dual_tank = enabled.then(reverb_presets::DualTankSettings::default);
+    }
+    if let Some(tank) = &mut network.dual_tank {
+        ui.horizontal_wrapped(|ui| {
+            Field::new("B Seed", &mut tank.seed, 0..=u64::MAX)
+                .speed(1.0)
+                .width(100.0)
+                .show(ui);
+            Field::new("B Size", &mut tank.size_ratio, 0.5..=2.0)
+                .unit("×")
+                .speed(0.01)
+                .decimals(2)
+                .width(80.0)
+                .show(ui);
+            Field::new("B Balance", &mut tank.balance, 0.0..=1.0)
+                .speed(0.01)
+                .decimals(2)
+                .width(80.0)
+                .show(ui);
+        });
+        theme::note(
+            ui,
+            "Line graph and manual lengths: Tank A. Both tanks share line count, engine, decay, spatial and FX assignments.",
+        );
+        match network.secondary_lengths(rate) {
+            Ok(Some(lengths)) => {
+                let ms: Vec<String> = lengths
+                    .samples()
+                    .iter()
+                    .map(|&n| format!("{:.1}", n as f32 * 1000.0 / rate))
+                    .collect();
+                theme::note(ui, format!("Tank B delays (ms): {}", ms.join(" / ")));
+            }
+            Err(error) => theme::note(ui, error),
+            Ok(None) => {}
+        }
+    }
 }

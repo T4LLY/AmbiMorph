@@ -72,31 +72,6 @@ pub(crate) fn header(
     ui.add_space(4.0);
     macros(model, ui, snapshot, actions);
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(model.sync.has_local_edits(), egui::Button::new("Apply settings now"))
-            .on_hover_text("Optional: validate and submit the current settings immediately. Auto apply remains enabled. For unsubmitted Convolution changes use Apply live audition.")
-            .clicked()
-        {
-            model.sync.request_apply();
-        }
-        ui.label("Auto apply enabled");
-    });
-    ui.add_space(4.0);
-    ui.horizontal_wrapped(|ui| {
-        crate::widgets::meter::show(
-            ui,
-            "Input peak",
-            [snapshot.levels[0], snapshot.levels[1]],
-            snapshot.active,
-        );
-        crate::widgets::meter::show(
-            ui,
-            "Output peak",
-            [snapshot.levels[2], snapshot.levels[3]],
-            snapshot.active,
-        );
-    });
-    ui.horizontal_wrapped(|ui| {
         for (page, label) in Page::ALL {
             let selected = model.page == page;
             let text = RichText::new(label).color(if selected {

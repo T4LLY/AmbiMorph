@@ -80,10 +80,11 @@ pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot
                             ui.selectable_value(mapping, value.into(), label);
                         }
                     });
-                ui.push_id(("slot_gain", i), |ui| gain_knob(ui, "Gain", &mut model.hybrid.slot_gain[i]));
             });
         }
         ui.horizontal_wrapped(|ui| {
+            gain_knob(ui, "IR A gain", &mut model.hybrid.slot_gain[0]);
+            gain_knob(ui, "IR B gain", &mut model.hybrid.slot_gain[1]);
             if model.route_view != Route::IrOnly {
                 gain_knob(ui, "FDN gain", &mut model.hybrid.fdn_gain);
             }
@@ -93,7 +94,7 @@ pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot
             }
             if model.hybrid.ir_route == Some(IrRoute::Parallel) {
                 let [a, b] = &mut model.hybrid.slot_gain;
-                balance(ui, "IR B share (prepared)", a, b);
+                balance(ui, "IR B share", a, b);
             }
         });
         theme::note(ui, "A/B blend and gain edits prepare a new graph after the gesture; not sample-accurate morph automation.");

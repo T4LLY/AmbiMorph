@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 共通レイアウト
-エディター SHALL 全画面共通のヘッダー（製品名、版、プリセット、Undo/Redo、A/B、Bypass）、常設マクロ（Mix、Pre-delay、Decay、Size、Width、Output）、8タブ、状態バーを表示する。Wet input gainはMainから操作できる。
+エディター SHALL 全画面共通のヘッダー（製品名、版、プリセット、Undo/Redo、A/B、Bypass）、常設マクロ（Mix、Pre-delay、Decay、Size、Width、Late send、Wet input、Output）、8タブ、状態バーを表示する。Late sendはEarly ReflectionsがOffの場合無効とする。
 
 #### Scenario: どの画面からも共通操作
 - **WHEN** 任意のタブを表示している

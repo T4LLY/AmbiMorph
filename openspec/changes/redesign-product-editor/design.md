@@ -9,7 +9,7 @@ v0.1.6の7画面、全パラメーター、FX、プリセット、IRオフライ
 ```text
 +--------------------------------------------------------------------------+
 | AmbiMorph v0.1.6     [Preset ▾] [Undo][Redo] [A/B] [Bypass]              |  header
-| (Mix) (Pre-delay) (Decay) (Size) (Width) (Output)                        |  macros
+| (Mix) (Pre-delay) (Decay) (Size) (Width) (Late send) (Wet input) (Output)                        |  macros
 | [Main][Network][Effects][Modulation][Convolution][Presets][Performance][Settings]
 |                                                                          |
 |                          page (scrollable)                               |
@@ -153,3 +153,13 @@ crates/reverb-gui/src/
 - ライブラリは直下WAVのみ（16フォルダ、走査2万エントリの暫定上限）、検索・お気に入り・前後試聴。波形サムネイル、長さやchによるフィルターは未対応。既存レシピにチャンネル連動ピーク正規化を追加する。
 - `hybrid.rs` を制御/状態と `hybrid/view.rs` / `hybrid/tests.rs` に分割。IRレンダーの同一レシピ再キャンセルを防止し、失敗時は編集変更または明示Retryまで再実行しない。
 - CI・DAW実機・音響品質・長いIRの負荷確認は未完。既存Hybridの承認ゲートを完了扱いにしない。
+
+### v0.1.23 レイアウトとWAV選択修正
+
+- WAV BrowseはWindows PowerShell（標準WinForms、別STAプロセス）を利用し、VST内でモーダルループを実行しない。選択・取消・起動失敗はGUIのポーリングで扱う。JSON選択は既存のまま。PowerShellが制限される環境は手動パス入力を使用する。
+- ノブと数値フィールドの横幅を固定し、共通常設マクロにLate sendとWet inputを移動する。IRのゲインは同一行で折り返す。Networkの生成設定は全幅、下段はコンパクトなライン一覧とインスペクターに分け、狭い幅では縦に積む。DSP・保存形式は変更しない。
+
+### v0.1.24 ノブ占有領域の修正
+
+- Knobは親レイアウトで84ポイント幅の領域を先に確保し、ラベル・数値欄の描画をその内部に限定する。縦方向はラベルの折返しとフォントサイズを考慮する。数値変更・ホストジェスチャー・既定値・DSP契約は変更しない。
+- 標準テーマと製品テーマで隣接ノブの占有幅を検証し、狭い領域での折返しを回帰テストに追加する。実際のDAW上での描画確認は別途必要。

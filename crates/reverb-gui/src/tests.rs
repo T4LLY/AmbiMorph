@@ -117,6 +117,16 @@ fn every_page_renders_at_default_and_minimum_size() {
         }
     }
     assert_eq!(host.settings, Settings::default());
+    model.page = Page::Network;
+    for size in [
+        egui::vec2(1100.0, 650.0),
+        egui::vec2(860.0, 600.0),
+        egui::vec2(680.0, 600.0),
+    ] {
+        host.settings.network.lines = reverb_parameters::DelayLines::Sixteen;
+        time += 0.05;
+        frame(&ctx, &mut model, &mut host, size, time);
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 

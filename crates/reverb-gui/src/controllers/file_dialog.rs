@@ -1,42 +1,13 @@
-//! Native file selection, only called from the editor UI thread.
-//! Moved from `wav_picker.rs`; adds JSON open/save dialogs for presets.
+//! Legacy JSON preset open/save dialogs on the editor UI thread.
+//! WAV selection uses the separate-process `wav_picker` controller.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
-    Wav,
     Json,
 }
 
 /// True when native dialogs exist on this platform.
 pub(crate) const AVAILABLE: bool = cfg!(windows);
-
-/// Path text field plus a Browse button for WAV files. Cancel keeps the
-/// previous selection; failures are reported through `error`.
-pub(crate) fn wav_path_field(ui: &mut egui::Ui, path: &mut String, error: &mut String) -> bool {
-    let mut picked = false;
-    ui.horizontal(|ui| {
-        let width = (ui.available_width() - 90.0).max(120.0);
-        ui.add_sized(
-            [width, 24.0],
-            egui::TextEdit::singleline(path).hint_text("Absolute path to a .wav file"),
-        );
-        let browse = ui
-            .add_enabled(AVAILABLE, egui::Button::new("Browse..."))
-            .on_disabled_hover_text("Native file selection is available on Windows.");
-        if browse.clicked() {
-            match open(Kind::Wav) {
-                Ok(Some(selected)) => {
-                    *path = selected;
-                    error.clear();
-                    picked = true;
-                }
-                Ok(None) => {} // Cancel preserves the previous selection.
-                Err(message) => *error = message,
-            }
-        }
-    });
-    picked
-}
 
 /// Shows an open dialog. `Ok(None)` means the user cancelled.
 pub(crate) fn open(kind: Kind) -> Result<Option<String>, String> {
@@ -96,11 +67,6 @@ mod native {
         // SAFETY: This is the active window of the calling GUI thread (or null).
         dialog.hwndOwner = unsafe { GetActiveWindow() };
         let (filter, title, extension) = match (kind, save) {
-            (Kind::Wav, _) => (
-                w!("WAV audio (*.wav;*.wave)\0*.wav;*.wave\0\0"),
-                w!("Select impulse response WAV"),
-                w!("wav"),
-            ),
             (Kind::Json, false) => (
                 w!("AmbiMorph preset (*.json)\0*.json\0\0"),
                 w!("Import AmbiMorph preset"),

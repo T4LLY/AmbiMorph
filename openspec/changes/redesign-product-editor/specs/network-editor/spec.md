@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: ライン構成の可視化
-Network SHALL ライン数（4/8/16）、拡散方式（Matrix/All-pass/Scattering）、Seed、Size/Center/Spread/Regularity、Distributionを編集でき、各ラインの長さ（ms及び実サンプル数）、ロック状態、FX割当をバー表示する。拡散方式の異なる構造を同一の信号図で示さない。
+Network SHALL ライン数（4/8/16）、拡散方式（Matrix/All-pass/Scattering）、Seed、Size/Center/Spread/Regularity、Distributionを編集でき、各ラインの長さ（ms及び実サンプル数）、ロック状態、FX割当をバー表示する。拡散方式の異なる構造を同一の信号図で示さない。生成設定を上段に配置し、ライン一覧とスリムなインスペクターを下段に分離する。狭い幅では縦に積み、隣接領域に重ねない。
 
 #### Scenario: ライン選択
 - **WHEN** ラインのバーをクリックする

@@ -17,8 +17,8 @@ pub(crate) fn show(
     selected: &[usize],
     max_ms: f32,
 ) -> Option<(usize, bool)> {
-    let row = if lines.len() > 8 { 22.0 } else { 30.0 };
-    let width = ui.available_width().max(260.0);
+    let row = if lines.len() > 8 { 18.0 } else { 24.0 };
+    let width = ui.available_width().max(1.0);
     let mut clicked = None;
     for (i, line) in lines.iter().enumerate() {
         let (rect, response) = ui.allocate_exact_size(vec2(width, row), Sense::click());
@@ -41,9 +41,14 @@ pub(crate) fn show(
             font.clone(),
             palette::TEXT,
         );
+        let compact = width < 360.0;
+        let reserved = if compact { 142.0 } else { 220.0 };
         let bar = Rect::from_min_max(
-            pos2(rect.left() + 56.0, rect.center().y - 4.0),
-            pos2(rect.right() - 220.0, rect.center().y + 4.0),
+            pos2(rect.left() + 44.0, rect.center().y - 4.0),
+            pos2(
+                (rect.right() - reserved).max(rect.left() + 44.0),
+                rect.center().y + 4.0,
+            ),
         );
         if bar.width() > 10.0 {
             painter.rect_filled(bar, 3.0, palette::FIELD);
@@ -71,7 +76,7 @@ pub(crate) fn show(
             .chain
             .map_or_else(|| "No FX".to_string(), |c| format!("FX {}", c + 1));
         let length = match (line.ms, line.samples) {
-            (Some(ms), Some(s)) => format!("{ms:.1} ms · {s} smp"),
+            (Some(ms), Some(s)) if !compact => format!("{ms:.1} ms · {s} smp"),
             (Some(ms), None) => format!("{ms:.1} ms"),
             _ => "invalid".to_string(),
         };
@@ -82,9 +87,10 @@ pub(crate) fn show(
             font,
             palette::TEXT_DIM,
         );
-        let response = response.on_hover_text(
-            "Click to select, Ctrl+click to add to the selection.\nAuto = generated, Man = manual, Lock = kept on regeneration",
-        );
+        let response = response.on_hover_text(format!(
+            "D{}: {} / {} / {} / {}\nClick to select, Ctrl+click to add to the selection.\nAuto = generated, Man = manual, Lock = kept on regeneration",
+            i + 1, length, line.samples.map_or_else(|| "— samples".into(), |n| format!("{n} samples")), state, fx,
+        ));
         if response.clicked() {
             clicked = Some((i, ui.input(|i| i.modifiers.command)));
         }

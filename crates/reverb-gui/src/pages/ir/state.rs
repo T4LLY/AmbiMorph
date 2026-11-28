@@ -162,6 +162,7 @@ pub(crate) struct IrPage {
     pub(super) slots: [Slot; 3],
     pub(crate) limits: LimitsInput,
     pub(super) path: String,
+    pub(super) picker: Option<(SlotId, crate::controllers::wav_picker::Picker)>,
     pub(super) show_original: bool,
     pub(super) view: View,
     pub(super) cache: Cache,
@@ -181,6 +182,7 @@ impl Default for IrPage {
             slots: Default::default(),
             limits: LimitsInput::default(),
             path: String::new(),
+            picker: None,
             show_original: false,
             view: View::default(),
             cache: Cache::default(),
@@ -230,6 +232,7 @@ impl IrPage {
 
     /// Explicitly replace the editor's A/B drafts from a saved graph snapshot.
     pub(crate) fn restore_hybrid(&mut self, config: &reverb_hybrid::preview::PreviewConfig) {
+        self.picker = None;
         for (dst, saved) in self.slots[..2].iter_mut().zip(&config.slots) {
             if let Some(saved) = saved {
                 let (original, edits) = saved.source.as_ref().map_or_else(
@@ -254,9 +257,10 @@ impl IrPage {
 
     pub(crate) fn busy(&self) -> bool {
         // Pending recipe renders are started by the host's periodic repaint.
-        self.slots.iter().any(|s| {
-            s.job.is_some() || (s.needs_render() && s.failed_edits.as_ref() != Some(&s.edits))
-        })
+        self.picker.is_some()
+            || self.slots.iter().any(|s| {
+                s.job.is_some() || (s.needs_render() && s.failed_edits.as_ref() != Some(&s.edits))
+            })
     }
 
     pub(super) fn poll(&mut self) -> [bool; 2] {

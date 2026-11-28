@@ -56,15 +56,19 @@ impl<'a, T: Numeric> Field<'a, T> {
 
     /// Label above a boxed value (the layout used in inspectors).
     pub fn show(self, ui: &mut egui::Ui) -> egui::Response {
-        ui.vertical(|ui| {
-            ui.set_width(self.width);
-            ui.label(
-                egui::RichText::new(self.label)
-                    .small()
-                    .color(palette::TEXT_DIM),
-            );
-            self.value_only(ui)
-        })
+        ui.allocate_ui_with_layout(
+            egui::vec2(self.width, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(self.width);
+                ui.label(
+                    egui::RichText::new(self.label)
+                        .small()
+                        .color(palette::TEXT_DIM),
+                );
+                self.value_only(ui)
+            },
+        )
         .inner
     }
 

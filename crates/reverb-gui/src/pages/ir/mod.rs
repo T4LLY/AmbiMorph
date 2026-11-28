@@ -4,8 +4,8 @@ mod library;
 mod recipe;
 mod state;
 
-use crate::controllers::file_dialog;
 use crate::controllers::ir_jobs::describe;
+use crate::controllers::wav_picker;
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
 use crate::widgets::waveform::{self, View, Waveform};
@@ -18,6 +18,19 @@ use std::sync::Arc;
 pub(crate) use state::IrPage;
 
 pub(crate) fn tick(model: &mut EditorModel, now: f64) {
+    let page = &mut model.ir;
+    if let Some(result) = page.picker.as_mut().and_then(|(_, picker)| picker.poll())
+        && let Some((target, _)) = page.picker.take()
+    {
+        match result {
+            Ok(Some(path)) => {
+                page.path = path.clone();
+                page.load(target, path);
+            }
+            Ok(None) => {}
+            Err(error) => page.slots[target.index()].error = error,
+        }
+    }
     let loaded = model.ir.poll();
     model.ir.schedule_renders(now);
     for (index, loaded) in loaded.into_iter().enumerate() {
@@ -42,6 +55,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         let lower = p.to_ascii_lowercase();
         lower.ends_with(".wav") || lower.ends_with(".wave")
     }) && page.active != SlotId::Morph
+        && page.picker.is_none()
     {
         page.path = path.clone();
         page.load(page.active, path);
@@ -75,35 +89,51 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 }
             }
         });
-        if page.active != SlotId::Morph {
+        if let Some((target, _)) = &page.picker {
             ui.horizontal_wrapped(|ui| {
-                let mut error = String::new();
-                ui.vertical(|ui| {
-                    caption(ui, "WAV file (or drop a .wav onto the editor)");
-                    ui.set_width((ui.available_width() - 120.0).max(200.0));
-                    if file_dialog::wav_path_field(ui, &mut page.path, &mut error) {
-                        let path = page.path.clone();
-                        page.load(page.active, path);
+                ui.spinner();
+                ui.label(format!("Selecting WAV for {}", target.label()));
+            });
+            if ui.button("Cancel file selection").clicked() {
+                page.picker = None;
+            }
+        }
+        if page.active != SlotId::Morph {
+            let ready = page.picker.is_none() && page.slots[page.active.index()].job.is_none();
+            caption(ui, "WAV file (or drop a .wav onto the editor)");
+            ui.horizontal_wrapped(|ui| {
+                ui.add_enabled(
+                    ready,
+                    egui::TextEdit::singleline(&mut page.path)
+                        .desired_width((ui.available_width() - 240.0).clamp(100.0, 520.0))
+                        .hint_text("Absolute path to a .wav file"),
+                );
+                if ui
+                    .add_enabled(
+                        ready && wav_picker::AVAILABLE,
+                        egui::Button::new("Browse..."),
+                    )
+                    .clicked()
+                {
+                    match wav_picker::Picker::start() {
+                        Ok(picker) => page.picker = Some((page.active, picker)),
+                        Err(error) => page.slots[page.active.index()].error = error,
                     }
-                });
-                ui.vertical(|ui| {
-                    caption(ui, " ");
-                    if ui
-                        .button(format!("Load & audition {}", page.active.label()))
-                        .clicked()
-                    {
-                        let path = page.path.clone();
-                        page.load(page.active, path);
-                    }
-                });
-                if !error.is_empty() {
-                    page.slots[page.active.index()].error = error;
+                }
+                if ui
+                    .add_enabled(
+                        ready && page.picker.is_none(),
+                        egui::Button::new(format!("Load & audition {}", page.active.label())),
+                    )
+                    .clicked()
+                {
+                    page.load(page.active, page.path.clone());
                 }
             });
         }
         if page.active != SlotId::Morph {
             egui::CollapsingHeader::new("IR Library").show(ui, |ui| {
-                let ready = page.slots[page.active.index()].job.is_none();
+                let ready = page.picker.is_none() && page.slots[page.active.index()].job.is_none();
                 if let Some(path) = ui
                     .add_enabled_ui(ready, |ui| page.library.show(ui, &mut model.prefs))
                     .inner

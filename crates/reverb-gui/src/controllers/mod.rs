@@ -7,3 +7,4 @@ pub(crate) mod history;
 pub(crate) mod ir_jobs;
 pub(crate) mod prefs;
 pub(crate) mod preset_library;
+pub(crate) mod wav_picker;

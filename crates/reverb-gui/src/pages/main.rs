@@ -3,7 +3,7 @@ use crate::editor::actions::Actions;
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
 use crate::widgets::decay_curve::{self, max_hz, shape_name};
-use crate::widgets::{Field, Knob, Scale, caption};
+use crate::widgets::{Field, caption};
 use egui::RichText;
 use reverb_core::decay::{DecayPoint, Shape};
 use reverb_parameters::{MAX_DECAY_POINTS, ScalarId};
@@ -134,7 +134,6 @@ pub(crate) fn draw(
     ui.add_space(8.0);
     ui.columns_const(|[left, right]| {
         theme::card().show(left, |ui| {
-            ui.set_min_height(150.0);
             theme::heading(ui, "Early Reflections");
             ui.horizontal(|ui| {
                 for (mode, label) in [
@@ -155,18 +154,8 @@ pub(crate) fn draw(
                     Reflections::Geometric => "Trial first-order 6 × 5 × 3 m audition room.",
                 },
             );
-            ui.horizontal(|ui| {
-                Knob::new("Late send", &mut draft.late_send, Scale::linear(0.0, 1.0))
-                    .unit("%")
-                    .display_factor(100.0)
-                    .decimals(0)
-                    .enabled(draft.reflections != Reflections::Off)
-                    .tooltip("Amount of the early taps sent into the late network")
-                    .show(ui);
-            });
         });
         theme::card().show(right, |ui| {
-            ui.set_min_height(150.0);
             theme::heading(ui, "Reverb Engine");
             ui.label(
                 RichText::new(format!(
@@ -176,37 +165,23 @@ pub(crate) fn draw(
                 ))
                 .color(palette::TEXT_DIM),
             );
-            ui.horizontal(|ui| {
-                Knob::new(
-                    "Wet input",
-                    &mut draft.input_gain_db,
-                    Scale::linear(-60.0, 12.0),
-                )
-                .unit("dB")
-                .decimals(1)
-                .default_value(ScalarId::InputGain.spec().default)
-                .tooltip("Gain into the wet path. Applied when the gesture ends.")
-                .show(ui);
-                ui.vertical(|ui| {
-                    caption(ui, "Freeze (experimental, live)");
-                    ui.horizontal(|ui| {
-                        ui.selectable_value(&mut actions.freeze, 0, "Off");
-                        ui.selectable_value(&mut actions.freeze, 1, "Static");
-                        ui.selectable_value(&mut actions.freeze, 2, "Dynamic");
-                    });
-                    match snapshot.freeze_status {
-                        3 => theme::error(ui, "Freeze rejected: incompatible configuration"),
-                        1 | 2 if snapshot.pending => {
-                            theme::warning(ui, "Graph change queued until Freeze is released")
-                        }
-                        1 => theme::note(ui, "Static Freeze active"),
-                        2 => theme::note(ui, "Dynamic Freeze active"),
-                        _ if actions.freeze != 0 => {
-                            theme::note(ui, "Waiting for Freeze transition…")
-                        }
-                        _ => theme::note(ui, "Graph changes wait until Freeze is released."),
-                    }
+            ui.vertical(|ui| {
+                caption(ui, "Freeze (experimental, live)");
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut actions.freeze, 0, "Off");
+                    ui.selectable_value(&mut actions.freeze, 1, "Static");
+                    ui.selectable_value(&mut actions.freeze, 2, "Dynamic");
                 });
+                match snapshot.freeze_status {
+                    3 => theme::error(ui, "Freeze rejected: incompatible configuration"),
+                    1 | 2 if snapshot.pending => {
+                        theme::warning(ui, "Graph change queued until Freeze is released")
+                    }
+                    1 => theme::note(ui, "Static Freeze active"),
+                    2 => theme::note(ui, "Dynamic Freeze active"),
+                    _ if actions.freeze != 0 => theme::note(ui, "Waiting for Freeze transition…"),
+                    _ => theme::note(ui, "Graph changes wait until Freeze is released."),
+                }
             });
         });
     });

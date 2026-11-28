@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: IR専用画面
-Convolutionタブ SHALL Settingsから独立し、IR A、IR B、Morph結果の各ビューで波形、非破壊編集レシピ、生成、分析、Morphを扱う。A/Bの最新の正常な編集結果を既存のHybrid準備経路で適用し、編集・有効構成・オフラインMorphを区別する。ネイティブWAV選択と手動適用を維持する。
+Convolutionタブ SHALL Settingsから独立し、IR A、IR B、Morph結果の各ビューで波形、非破壊編集レシピ、生成、分析、Morphを扱う。A/Bの最新の正常な編集結果を既存のHybrid準備経路で適用し、編集・有効構成・オフラインMorphを区別する。WindowsのWAV選択はDAWとは別プロセスのSTAダイアログで行い、エディター描画中にモーダルメッセージループを実行しない。選択結果は非同期に取得し、開始時のA/Bスロットに適用する。キャンセル・起動失敗時は既存資産を維持し、手動パス入力を残す。
 
 #### Scenario: WAV読込
 - **WHEN** Browseで有効なWAVを選択して読み込む

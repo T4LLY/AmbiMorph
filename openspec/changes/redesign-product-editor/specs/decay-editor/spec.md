@@ -23,7 +23,7 @@ Mainのグラフ SHALL 対数周波数軸と対数RT60軸で既存の `target_se
 - **THEN** 現行設定を独立インスタンスでレンダリングし、帯域別RT60と回帰品質、応答長、末尾エネルギーを表示する。測定不能帯域は欠損のまま表示し、設定変更時は再測定を促す
 
 ### Requirement: 初期反射とFreezeの保持
-Main SHALL Early Reflections（Off/Multi-tap/Geometric）、Late send、Wet input gain、Freeze（Off/Static/Dynamic）を保持し、Freeze拒否と遷移待ちを状態表示に統合する。
+Main SHALL Early Reflections（Off/Multi-tap/Geometric）、Freeze（Off/Static/Dynamic）を保持し、Late sendとWet input gainは常設マクロから操作できるようにし、Freeze拒否と遷移待ちを状態表示に統合する。
 
 #### Scenario: Freeze拒否
 - **WHEN** 非互換構成でFreezeを要求する

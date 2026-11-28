@@ -1,5 +1,5 @@
 //! Continuous, causal granular delay with staggered Hann windows.
-use super::{count, finite, info, range, samples};
+use super::{count, finite, info, overlap_gain, range, samples};
 use crate::time::Ring;
 use reverb_core::audio::PrepareSpec;
 use reverb_core::module::{PrepareError, PreparedInfo, PreparedModule};
@@ -18,6 +18,7 @@ struct Grains {
     jitter: f32,
     base: f32,
     reverse: bool,
+    gain: f32,
     info: PreparedInfo,
 }
 pub(super) fn prepare(
@@ -39,6 +40,11 @@ pub(super) fn prepare(
         .collect::<Vec<_>>();
     let base = n as f32 + 2.0;
     let len = (base + jitter + n as f32 * 3.0).ceil() as usize + 3;
+    let spread = jitter
+        + n as f32 * (2.0_f32.powf(cents / 1200.0) - 1.0)
+        + if reverse { n as f32 } else { 0.0 };
+    // Staggered Hann windows have approximately 2N/3 effective voices.
+    let gain = overlap_gain(2.0 * voices as f32 / 3.0, spread * 1000.0 / rate);
     let voices = (0..voices)
         .map(|i| Voice {
             age: i * n / voices,
@@ -57,6 +63,7 @@ pub(super) fn prepare(
         jitter,
         base,
         reverse,
+        gain,
         info: info(bytes, 1),
     };
     g.reset();
@@ -69,6 +76,8 @@ fn random(seed: &mut u32) -> f32 {
 // Four-point Catmull-Rom interpolation avoids the high-frequency droop
 // of linear interpolation on repeated fractional reads. Grain preparation
 // reserves two guard samples on either side of every valid read position.
+// Limit cubic overshoot to the local four-sample envelope so the prepared
+// overlap gain cannot amplify a bounded input beyond its amplitude cap.
 // This is feed-forward only: no contractive feedback bound is claimed.
 fn cubic_read(ring: &Ring, delay: f32) -> f32 {
     let i = delay.floor() as usize;
@@ -82,7 +91,8 @@ fn cubic_read(ring: &Ring, delay: f32) -> f32 {
     let p = 0.5 * (c - a);
     let q = a - 2.5 * b + 2.0 * c - 0.5 * d;
     let r = 0.5 * (d - a) + 1.5 * (b - c);
-    ((r * t + q) * t + p) * t + b
+    let y = ((r * t + q) * t + p) * t + b;
+    y.clamp(a.min(b).min(c).min(d), a.max(b).max(c).max(d))
 }
 
 impl PreparedModule for Grains {
@@ -118,6 +128,6 @@ impl PreparedModule for Grains {
             }
         }
         self.ring.push(finite(x));
-        finite(y / norm.max(1e-6))
+        finite(y / norm.max(1e-6) * self.gain)
     }
 }

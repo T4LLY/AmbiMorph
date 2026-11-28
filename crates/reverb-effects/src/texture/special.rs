@@ -1,13 +1,13 @@
 //! Bounded feed-forward texture effects. No allocation in process or reset.
 use super::{count, finite, info, range, samples};
-use crate::time::{Fir, Ring};
+use crate::time::Ring;
 use reverb_core::audio::PrepareSpec;
 use reverb_core::module::{PrepareError, PreparedInfo, PreparedModule};
 use std::f32::consts::{PI, TAU};
 
 struct Drift {
-    quadrature: Fir,
-    dry: Ring,
+    history: Ring,
+    pairs: Vec<(usize, f32)>,
     phase: f64,
     lfo: f64,
     lfo_step: f64,
@@ -24,23 +24,20 @@ pub(super) fn drift(
     let depth = range(depth_hz, 0.0, 5.0)?;
     let speed = range(rate_hz, 0.02, 2.0)?;
     let half = 128;
-    let taps = (0..=2 * half)
-        .filter_map(|i| {
-            let k = i as isize - half as isize;
-            if k % 2 == 0 {
-                None
-            } else {
-                let k = k as f32;
-                let window = 0.5 + 0.5 * (PI * k / half as f32).cos();
-                Some((i, 2.0 * window / (PI * k)))
-            }
+    let pairs = (1..half)
+        .step_by(2)
+        .map(|k| {
+            let f = k as f32;
+            let window = 0.5 + 0.5 * (PI * f / half as f32).cos();
+            (k, 2.0 * window / (PI * f))
         })
-        .collect();
-    let quadrature = Fir::new(taps, rate)?;
-    let bytes = quadrature.bytes() + half * 4 + std::mem::size_of::<Drift>();
+        .collect::<Vec<_>>();
+    let bytes = 2 * half * 4
+        + pairs.capacity() * std::mem::size_of::<(usize, f32)>()
+        + std::mem::size_of::<Drift>();
     Ok(Box::new(Drift {
-        quadrature,
-        dry: Ring::new(half),
+        history: Ring::new(2 * half),
+        pairs,
         phase: 0.0,
         lfo: 0.0,
         lfo_step: f64::from(TAU) * f64::from(speed) / f64::from(rate),
@@ -54,16 +51,26 @@ impl PreparedModule for Drift {
         self.info
     }
     fn reset(&mut self) {
-        self.quadrature.reset();
-        self.dry.reset();
+        self.history.reset();
         self.phase = 0.0;
         self.lfo = 0.0;
     }
     fn process(&mut self, x: f32) -> f32 {
         let x = finite(x);
-        let i = self.dry.ago(self.dry.len());
-        let q = self.quadrature.tick(x);
-        self.dry.push(x);
+        let half = self.history.len() / 2;
+        let i = self.history.ago(half);
+        if self.shift_step == 0.0 {
+            self.history.push(x);
+            return i;
+        }
+        // The Hilbert kernel is antisymmetric: combine each +/- tap pair
+        // before multiplying, with a shared history for I and Q.
+        let q = self
+            .pairs
+            .iter()
+            .map(|&(k, g)| g * (self.history.ago(half + k) - self.history.ago(half - k)))
+            .sum::<f32>();
+        self.history.push(x);
         let (s, c) = self.phase.sin_cos();
         self.phase =
             (self.phase + self.shift_step * self.lfo.sin()).rem_euclid(std::f64::consts::TAU);
@@ -239,5 +246,48 @@ impl PreparedModule for Infinite {
             line.push(limit(input + 0.5 * self.sustain * feedback));
         }
         0.25 * (a - b + c - d)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::time::Fir;
+    use reverb_core::audio::BusLayout;
+
+    #[test]
+    fn paired_hilbert_drift_matches_original_kernel() {
+        let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+        let rate = spec.sample_rate();
+        let mut fx = drift(spec, 2.0, 0.2).unwrap();
+        let half = 128;
+        let taps = (0..=2 * half)
+            .filter_map(|i| {
+                let k = i as isize - half as isize;
+                if k % 2 == 0 {
+                    None
+                } else {
+                    let k = k as f32;
+                    let window = 0.5 + 0.5 * (PI * k / half as f32).cos();
+                    Some((i, 2.0 * window / (PI * k)))
+                }
+            })
+            .collect();
+        let mut quadrature = Fir::new(taps, rate).unwrap();
+        let mut dry = Ring::new(half);
+        let (mut phase, mut lfo) = (0.0_f64, 0.0_f64);
+        let shift_step = f64::from(TAU) * 2.0 / f64::from(rate);
+        let lfo_step = f64::from(TAU) * f64::from(0.2_f32) / f64::from(rate);
+        for sample in 0..96_000 {
+            let x = (sample as f32 * 0.17).sin() * 0.25;
+            let i = dry.ago(half);
+            let q = quadrature.tick(x);
+            dry.push(x);
+            let (s, c) = phase.sin_cos();
+            phase = (phase + shift_step * lfo.sin()).rem_euclid(std::f64::consts::TAU);
+            lfo = (lfo + lfo_step).rem_euclid(std::f64::consts::TAU);
+            let expected = finite(i * c as f32 - q * s as f32);
+            assert!((fx.process(x) - expected).abs() < 2e-6);
+        }
     }
 }

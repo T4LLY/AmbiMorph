@@ -304,7 +304,7 @@ impl Texture {
                 block,
                 radius,
                 persistence,
-            } => spectral::prepare(block, radius, persistence),
+            } => spectral::prepare(block, radius, persistence, channel),
             Self::Stretch {
                 grain_ms,
                 factor,
@@ -363,6 +363,14 @@ fn count(x: usize, min: usize, max: usize) -> Result<usize, PrepareError> {
 fn samples(ms: f32, rate: f32) -> usize {
     (ms * rate / 1000.0).round().max(1.0) as usize
 }
+// Feed-forward-only trial gain: approach equal-power summation for spread
+// voices, retain unity for coincident reads, and cap coherent gain at 2x.
+// This is a statistical correction, not a bound on arbitrary input energy.
+fn overlap_gain(effective_voices: f32, spread_ms: f32) -> f32 {
+    let blend = spread_ms.clamp(0.0, 1.0);
+    1.0 + blend * (effective_voices.sqrt().clamp(1.0, 2.0) - 1.0)
+}
+
 fn finite(x: f32) -> f32 {
     if x.is_finite() && !x.is_subnormal() {
         x

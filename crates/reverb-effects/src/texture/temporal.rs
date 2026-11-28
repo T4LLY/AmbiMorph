@@ -1,6 +1,6 @@
 //! Bounded local stretching by overlapping delayed, pitch-preserving grains.
 //! A live stream cannot sustain a global non-unity duration ratio indefinitely.
-use super::{count, finite, info, range, samples};
+use super::{count, finite, info, overlap_gain, range, samples};
 use crate::time::Ring;
 use reverb_core::audio::PrepareSpec;
 use reverb_core::module::{PrepareError, PreparedInfo, PreparedModule};
@@ -10,6 +10,7 @@ struct Stretch {
     window: Vec<f32>,
     ages: Vec<usize>,
     offsets: Vec<usize>,
+    gain: f32,
     info: PreparedInfo,
 }
 
@@ -39,6 +40,10 @@ pub(super) fn prepare(
         window,
         ages,
         offsets,
+        gain: overlap_gain(
+            2.0 * voices as f32 / 3.0,
+            span as f32 * 1000.0 / spec.sample_rate(),
+        ),
         info: info(bytes, 1),
     }))
 }
@@ -67,6 +72,6 @@ impl PreparedModule for Stretch {
             }
         }
         self.ring.push(finite(x));
-        finite(sum / norm.max(1e-6))
+        finite(sum / norm.max(1e-6) * self.gain)
     }
 }

@@ -261,16 +261,15 @@ pub(crate) fn fft(values: &mut [Complex], roots: &[Complex], inverse: bool) {
     let mut width = 2;
     while width <= n {
         let half = width / 2;
+        let stride = n / width;
         for group in values.chunks_exact_mut(width) {
-            for j in 0..half {
-                let mut w = roots[j * n / width];
-                if inverse {
-                    w = w.conj();
-                }
-                let a = group[j];
-                let b = group[j + half].mul(w);
-                group[j] = a.add(b);
-                group[j + half] = a.sub(b);
+            let (lo, hi) = group.split_at_mut(half);
+            for ((a, b), &root) in lo.iter_mut().zip(hi).zip(roots.iter().step_by(stride)) {
+                let w = if inverse { root.conj() } else { root };
+                let product = b.mul(w);
+                let original = *a;
+                *a = original.add(product);
+                *b = original.sub(product);
             }
         }
         width *= 2;
@@ -278,6 +277,36 @@ pub(crate) fn fft(values: &mut [Complex], roots: &[Complex], inverse: bool) {
     if inverse {
         for z in values {
             *z = z.scale(1.0 / n as f32);
+        }
+    }
+}
+
+#[cfg(test)]
+mod fft_tests {
+    use super::*;
+
+    #[test]
+    fn split_butterflies_round_trip() {
+        for n in [256, 1024, 4096] {
+            let roots = (0..n / 2)
+                .map(|i| {
+                    let (im, re) = (-std::f32::consts::TAU * i as f32 / n as f32).sin_cos();
+                    Complex { re, im }
+                })
+                .collect::<Vec<_>>();
+            let original = (0..n)
+                .map(|i| Complex {
+                    re: (i as f32 * 0.131).sin(),
+                    im: (i as f32 * 0.273).cos(),
+                })
+                .collect::<Vec<_>>();
+            let mut data = original.clone();
+            fft(&mut data, &roots, false);
+            fft(&mut data, &roots, true);
+            for (actual, expected) in data.iter().zip(original) {
+                assert!((actual.re - expected.re).abs() < 2e-5);
+                assert!((actual.im - expected.im).abs() < 2e-5);
+            }
         }
     }
 }

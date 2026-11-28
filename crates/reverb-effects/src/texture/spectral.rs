@@ -14,6 +14,7 @@ struct Mist {
     phase: Vec<Complex>,
     pos: usize,
     until: usize,
+    initial_until: usize,
     radius: usize,
     persistence: f32,
     info: PreparedInfo,
@@ -22,6 +23,7 @@ pub(super) fn prepare(
     n: usize,
     radius: usize,
     persistence: f32,
+    channel: u32,
 ) -> Result<Box<dyn PreparedModule>, PrepareError> {
     if !n.is_power_of_two() {
         return Err(PrepareError::InvalidParameter);
@@ -42,6 +44,10 @@ pub(super) fn prepare(
         + (n / 2 + 2) * std::mem::size_of::<f64>()
         + (2 * n + 1) * std::mem::size_of::<Complex>()
         + std::mem::size_of::<Mist>();
+    // Offset the stereo analysis grids by a quarter window. Both paths
+    // still have n samples of algorithmic delay and a half-window hop.
+    // This spreads otherwise simultaneous FFT work across sample frames.
+    let initial_until = if channel & 1 == 0 { n / 2 } else { n / 4 };
     Ok(Box::new(Mist {
         input: vec![0.0; n],
         output: vec![0.0; n],
@@ -52,7 +58,8 @@ pub(super) fn prepare(
         memory: vec![0.0; n / 2 + 1],
         phase: vec![Complex { re: 1.0, im: 0.0 }; n / 2 + 1],
         pos: 0,
-        until: n / 2,
+        until: initial_until,
+        initial_until,
         radius,
         persistence,
         info: info(bytes, n),
@@ -87,7 +94,7 @@ impl Mist {
         let n = self.input.len();
         for i in 0..n {
             self.frame[i] = Complex {
-                re: self.input[(self.pos + i) % n] * self.window[i],
+                re: self.input[(self.pos + i) & (n - 1)] * self.window[i],
                 im: 0.0,
             };
         }
@@ -117,7 +124,7 @@ impl Mist {
         }
         fft(&mut self.frame, &self.roots, true);
         for i in 0..n {
-            let at = (self.pos + i) % n;
+            let at = (self.pos + i) & (n - 1);
             self.output[at] = finite(self.output[at] + self.frame[i].re * self.window[i]);
         }
     }
@@ -132,13 +139,13 @@ impl PreparedModule for Mist {
         self.memory.fill(0.0);
         self.phase.fill(Complex { re: 1.0, im: 0.0 });
         self.pos = 0;
-        self.until = self.input.len() / 2;
+        self.until = self.initial_until;
     }
     fn process(&mut self, x: f32) -> f32 {
         let y = self.output[self.pos];
         self.output[self.pos] = 0.0;
         self.input[self.pos] = finite(x);
-        self.pos = (self.pos + 1) % self.input.len();
+        self.pos = (self.pos + 1) & (self.input.len() - 1);
         self.until -= 1;
         if self.until == 0 {
             self.render();

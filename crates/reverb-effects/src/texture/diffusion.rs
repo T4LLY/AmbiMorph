@@ -1,4 +1,4 @@
-use super::{Texture, count, finite, info, range, samples};
+use super::{Texture, count, finite, info, overlap_gain, range, samples};
 use crate::moving::ModDelay;
 use crate::time::{AllPass, Fir};
 use reverb_core::audio::PrepareSpec;
@@ -24,7 +24,7 @@ impl LowPass {
 enum State {
     Cloud(Vec<AllPass>),
     Taps(Fir, Option<LowPass>),
-    Organic(Vec<ModDelay>),
+    Organic(Vec<ModDelay>, f32),
     Multiband(LowPass, Vec<AllPass>, Vec<AllPass>),
     Body(LowPass, f32),
     Softener {
@@ -67,7 +67,6 @@ fn taps(
     density: usize,
     rate: f32,
     bloom: bool,
-    signed: bool,
     channel: u32,
 ) -> Result<Fir, PrepareError> {
     let length = samples(ms, rate);
@@ -83,7 +82,7 @@ fn taps(
             (-2.0 * frac).exp()
         };
         signs = signs.wrapping_mul(1664525).wrapping_add(1013904223);
-        let sign = if signed && (signs & 0x8000_0000) != 0 {
+        let sign = if (signs & 0x8000_0000) != 0 {
             -1.0
         } else {
             1.0
@@ -99,11 +98,8 @@ fn taps(
             values.push((delay, gain * sign));
         }
     }
-    let norm = if signed {
-        values.iter().map(|(_, x)| x * x).sum::<f32>().sqrt()
-    } else {
-        values.iter().map(|(_, x)| x.abs()).sum::<f32>()
-    };
+    // Unit impulse energy for sparse, signed diffusion, not unity DC gain.
+    let norm = values.iter().map(|(_, x)| x * x).sum::<f32>().sqrt();
     for (_, g) in &mut values {
         *g /= norm.max(1e-6);
     }
@@ -134,7 +130,6 @@ pub(super) fn prepare(
                 count(density, 8, 128)?,
                 rate,
                 true,
-                true,
                 channel,
             )?,
             None,
@@ -149,7 +144,6 @@ pub(super) fn prepare(
                 count(density, 8, 128)?,
                 rate,
                 false,
-                true,
                 channel,
             )?,
             Some(LowPass::new(range(color_hz, 100.0, 12000.0)?, rate)),
@@ -159,7 +153,6 @@ pub(super) fn prepare(
                 range(smear_ms, 5.0, 250.0)?,
                 count(density, 8, 128)?,
                 rate,
-                false,
                 false,
                 0,
             )?,
@@ -189,6 +182,7 @@ pub(super) fn prepare(
                         })
                     })
                     .collect::<Result<_, _>>()?,
+                overlap_gain(voices as f32, depth * 1000.0 / rate),
             )
         }
         Texture::Multiband {
@@ -221,7 +215,7 @@ pub(super) fn prepare(
     let bytes = match &state {
         State::Cloud(v) => pass_bytes(v),
         State::Taps(v, _) => v.bytes(),
-        State::Organic(v) => {
+        State::Organic(v, _) => {
             std::mem::size_of_val(v.as_slice()) + v.iter().map(ModDelay::bytes).sum::<usize>()
         }
         State::Multiband(_, a, b) => pass_bytes(a) + pass_bytes(b),
@@ -245,7 +239,7 @@ impl PreparedModule for Processor {
                     low.z = 0.0;
                 }
             }
-            State::Organic(v) => v.iter_mut().for_each(ModDelay::reset),
+            State::Organic(v, _) => v.iter_mut().for_each(ModDelay::reset),
             State::Multiband(low, a, b) => {
                 low.z = 0.0;
                 a.iter_mut().chain(b).for_each(AllPass::reset);
@@ -265,7 +259,9 @@ impl PreparedModule for Processor {
                 let y = v.tick(x);
                 low.as_mut().map_or(y, |l| l.tick(y))
             }
-            State::Organic(v) => v.iter_mut().map(|d| d.tick(x)).sum::<f32>() / v.len() as f32,
+            State::Organic(v, gain) => {
+                v.iter_mut().map(|d| d.tick(x)).sum::<f32>() * *gain / v.len() as f32
+            }
             State::Multiband(low, a, b) => {
                 let l = low.tick(x);
                 pass(a, l) + pass(b, x - l)

@@ -34,6 +34,9 @@ pub(super) fn audition(index: usize) -> Option<Settings> {
     let mut s = Settings::default();
     s.decay.seconds = decay;
     s.mix = mix;
+    // Trial trims for the seven audition recipes only. No saved user preset
+    // is rewritten, and this is not a loudness normalization guarantee.
+    s.input_gain_db = [3.0, 3.0, 3.0, 6.0, 0.0, 3.0, 3.0][index];
     s.network.delays.size = size;
     s.network.engine = DiffusionEngine::AllPass;
     s.decay.points.push(DecayPoint {
@@ -99,35 +102,31 @@ pub(super) fn audition(index: usize) -> Option<Settings> {
         0 => chain(
             &[
                 (soft, 0.65),
-                (cloud(120.0, 0.72), 0.85),
+                (cloud(120.0, 0.72), 1.0),
                 (bloom(140.0), 0.75),
             ],
             1.0,
         ),
-        1 => chain(&[(cloud(180.0, 0.75), 0.9), (bloom(220.0), 0.75)], 1.0),
+        1 => chain(&[(cloud(180.0, 0.75), 1.0), (bloom(220.0), 0.75)], 1.0),
         2 => chain(
-            &[
-                (soft, 0.8),
-                (cloud(140.0, 0.72), 0.85),
-                (bloom(380.0), 0.95),
-            ],
+            &[(soft, 0.8), (cloud(140.0, 0.72), 1.0), (bloom(380.0), 0.95)],
             1.0,
         ),
-        3 => chain(&[(cloud(95.0, 0.65), 0.8), (organic(2.2, 0.35), 0.65)], 1.0),
-        4 => chain(&[(cloud(170.0, 0.75), 0.9), (bloom(280.0), 0.8)], 1.0),
+        3 => chain(&[(cloud(95.0, 0.65), 1.0), (organic(2.2, 0.35), 0.65)], 1.0),
+        4 => chain(&[(cloud(170.0, 0.75), 1.0), (bloom(280.0), 0.8)], 1.0),
         5 => chain(
-            &[(velvet(170.0, 1800.0), 0.85), (cloud(190.0, 0.72), 0.85)],
+            &[(velvet(170.0, 1800.0), 0.85), (cloud(190.0, 0.72), 1.0)],
             1.0,
         ),
-        6 => chain(&[(cloud(120.0, 0.72), 0.85), (bloom(180.0), 0.7)], 1.0),
+        6 => chain(&[(cloud(120.0, 0.72), 1.0), (bloom(180.0), 0.7)], 1.0),
         _ => return None,
     };
     let post = match index {
-        0 => chain(&[(organic(0.9, 0.15), 0.45), (cross(70.0), 0.65)], 1.0),
+        0 => chain(&[(organic(0.9, 0.15), 0.45), (cross(70.0), 1.0)], 1.0),
         1 => chain(
             &[
                 (organic(2.5, 0.18), 0.7),
-                (cross(110.0), 0.65),
+                (cross(110.0), 1.0),
                 (spatial, 0.5),
             ],
             1.0,
@@ -137,20 +136,20 @@ pub(super) fn audition(index: usize) -> Option<Settings> {
             &[
                 (organic(3.5, 0.55), 0.75),
                 (spatial, 0.75),
-                (cross(90.0), 0.6),
+                (cross(90.0), 1.0),
             ],
             1.0,
         ),
-        4 => chain(&[(mist(0.95), 0.75), (cross(100.0), 0.55)], 1.0),
+        4 => chain(&[(mist(0.95), 0.75), (cross(100.0), 1.0)], 1.0),
         5 => chain(
             &[
                 (velvet(110.0, 1500.0), 0.65),
                 (body, 0.5),
-                (cross(110.0), 0.7),
+                (cross(110.0), 1.0),
             ],
             1.0,
         ),
-        6 => chain(&[(halo(12.0), 0.7), (cross(90.0), 0.6)], 1.0),
+        6 => chain(&[(halo(12.0), 0.7), (cross(90.0), 1.0)], 1.0),
         _ => return None,
     };
     s.chains.pre = Some(0);

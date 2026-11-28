@@ -137,3 +137,107 @@ fn unity_granular_read_reconstructs_delayed_signal() {
         assert!((y - expected).abs() < 1e-6);
     }
 }
+
+#[test]
+fn multitap_unit_impulse_energy_at_all_supported_rates() {
+    for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+        let spec = PrepareSpec::new(rate, 128, BusLayout::StereoToStereo).unwrap();
+        let mut fx = trial_effect("multi_tap_smear")
+            .unwrap()
+            .prepare(spec)
+            .unwrap();
+        let mut energy = 0.0_f64;
+        for i in 0..(rate * 0.3) as usize {
+            let y = fx.process(if i == 0 { 1.0 } else { 0.0 });
+            energy += f64::from(y).powi(2);
+        }
+        assert!((energy - 1.0).abs() < 1e-5, "{rate}: {energy}");
+    }
+}
+
+#[test]
+fn grain_gain_is_bounded_for_coherent_input() {
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    for id in [
+        "organic_modulation",
+        "granular_cloud",
+        "harmonic_halo",
+        "reverse_cloud",
+        "temporal_stretch",
+    ] {
+        let mut fx = trial_effect(id).unwrap().prepare(spec).unwrap();
+        for i in 0..96_000 {
+            let y = fx.process(0.25);
+            assert!(y.is_finite() && y.abs() <= 0.5 + 1e-6, "{id}: {y}");
+            if i > 72_000 {
+                assert!(y >= 0.25 - 1e-6, "{id}: {y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn grain_gain_is_bounded_for_bipolar_steps() {
+    for rate in [44_100.0, 48_000.0, 96_000.0, 192_000.0] {
+        let spec = PrepareSpec::new(rate, 128, BusLayout::StereoToStereo).unwrap();
+        for id in ["granular_cloud", "harmonic_halo", "reverse_cloud"] {
+            let mut fx = trial_effect(id).unwrap().prepare(spec).unwrap();
+            let period = (rate * 0.1) as usize;
+            for i in 0..rate as usize {
+                let x = if (i / period).is_multiple_of(2) {
+                    0.25
+                } else {
+                    -0.25
+                };
+                let y = fx.process(x);
+                assert!(y.is_finite() && y.abs() <= 0.5 + 1e-6, "{id}/{rate}: {y}");
+            }
+        }
+    }
+}
+
+#[test]
+fn unity_temporal_stretch_preserves_delayed_input() {
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let mut fx = Effect::Texture(Texture::Stretch {
+        grain_ms: 80.0,
+        factor: 1.0,
+        voices: 8,
+    })
+    .prepare(spec)
+    .unwrap();
+    let input = |i: usize| (i as f32 * 0.13).sin() * 0.25;
+    for i in 0..48_000 {
+        let actual = fx.process(input(i));
+        let expected = if i == 0 { 0.0 } else { input(i - 1) };
+        assert!((actual - expected).abs() < 1e-6);
+    }
+}
+
+#[test]
+fn spectral_stagger_has_deterministic_stereo_reset_and_equal_reported_delay() {
+    let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+    let effect = Effect::Texture(Texture::Spectral {
+        block: 1024,
+        radius: 4,
+        persistence: 0.75,
+    });
+    let mut fx = StereoEffect::prepare(&effect, spec).unwrap();
+    assert_eq!(fx.info().internal_delay_samples, 1024);
+    let input = |i: usize| {
+        if i < 4096 {
+            [(i as f32 * 0.13).sin() * 0.25; 2]
+        } else {
+            [0.0; 2]
+        }
+    };
+    let first = (0..16_384)
+        .map(|i| fx.process(input(i)))
+        .collect::<Vec<_>>();
+    assert!(first.iter().flatten().all(|x| x.is_finite()));
+    assert!(first.iter().any(|&[l, r]| (l - r).abs() > 1e-5));
+    fx.reset();
+    for (i, expected) in first.into_iter().enumerate() {
+        assert_eq!(fx.process(input(i)), expected);
+    }
+}

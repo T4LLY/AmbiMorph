@@ -26,13 +26,24 @@ impl Ring {
             self.pos = 0;
         }
     }
+    fn read_index(&self, delay: usize) -> usize {
+        debug_assert!(delay <= self.len());
+        if self.pos >= delay {
+            self.pos - delay
+        } else {
+            self.len() - (delay - self.pos)
+        }
+    }
     pub(crate) fn ago(&self, delay: usize) -> f32 {
-        self.data[(self.pos + self.len() - delay) % self.len()]
+        self.data[self.read_index(delay)]
     }
     pub(crate) fn fractional(&self, delay: f32) -> f32 {
         let d = delay.floor() as usize;
         let t = delay - d as f32;
-        self.ago(d) * (1.0 - t) + self.ago(d + 1) * t
+        debug_assert!(d < self.len());
+        let at = self.read_index(d);
+        let previous = if at == 0 { self.len() - 1 } else { at - 1 };
+        self.data[at] * (1.0 - t) + self.data[previous] * t
     }
 }
 
@@ -104,5 +115,27 @@ impl Fir {
             .sum();
         self.ring.push(x);
         y
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wrapped_reads_match_modulo_reference() {
+        for n in [1, 2, 17, 256, 511] {
+            let mut ring = Ring::new(n);
+            for i in 0..3 * n + 1 {
+                for d in 0..=n {
+                    assert_eq!(ring.ago(d), ring.data[(ring.pos + n - d) % n]);
+                }
+                for d in 0..n {
+                    let expected = ring.ago(d) * 0.75 + ring.ago(d + 1) * 0.25;
+                    assert_eq!(ring.fractional(d as f32 + 0.25), expected);
+                }
+                ring.push(i as f32);
+            }
+        }
     }
 }

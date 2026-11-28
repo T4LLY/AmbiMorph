@@ -1,5 +1,6 @@
 //! Effects: chain list, module cards with drag-and-drop ordering, a
 //! type-specific module panel and the line × chain assignment table.
+mod assignments;
 pub(crate) mod catalog;
 mod macro_shape;
 mod macros;
@@ -78,7 +79,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     if let Some(chain) = draft.chains.definitions.get_mut(selection.chain) {
         theme::card().show(ui, |ui| macros::draw(ui, chain));
     }
-    theme::card().show(ui, |ui| assignment_table(ui, draft));
+    theme::card().show(ui, |ui| {
+        assignments::draw(ui, draft, &mut selection.chain, &mut selection.module)
+    });
 }
 
 fn chains_panel(
@@ -384,39 +387,6 @@ fn module_panel(
         ui,
         "Save or load this chain/module as a partial preset in Presets (FX Chain / Module scope).",
     );
-}
-
-fn assignment_table(ui: &mut egui::Ui, draft: &mut Settings) {
-    theme::heading(ui, "Line assignments");
-    let chains = draft.chains.definitions.len();
-    let lines = draft.network.lines.count();
-    egui::ScrollArea::horizontal().show(ui, |ui| {
-        egui::Grid::new("fx_assignment")
-            .striped(true)
-            .spacing([6.0, 4.0])
-            .show(ui, |ui| {
-                ui.label("");
-                ui.label(RichText::new("No FX").small());
-                for c in 0..chains {
-                    ui.label(RichText::new(format!("Chain {}", c + 1)).small());
-                }
-                ui.end_row();
-                for l in 0..lines {
-                    ui.label(format!("D{}", l + 1));
-                    ui.radio_value(&mut draft.chains.lines[l], None, "");
-                    for c in 0..chains {
-                        let allowed = !draft.chains.definitions[c]
-                            .modules
-                            .iter()
-                            .any(|m| m.effect.external_only());
-                        ui.add_enabled_ui(allowed, |ui| {
-                            ui.radio_value(&mut draft.chains.lines[l], Some(c), "");
-                        });
-                    }
-                    ui.end_row();
-                }
-            });
-    });
 }
 
 #[cfg(test)]

@@ -16,3 +16,19 @@ pub(crate) const PURPLE: Color32 = Color32::from_rgb(0x3A, 0x3A, 0x52);
 pub(crate) const WARNING: Color32 = Color32::from_rgb(0xE8, 0xB0, 0x4B);
 pub(crate) const ERROR: Color32 = Color32::from_rgb(0xE5, 0x73, 0x73);
 pub(crate) const ENVELOPE: Color32 = Color32::from_rgb(0xE8, 0xC0, 0x8A);
+
+/// Identifying colour of FX chain `index`. Eight muted hues that stay apart on
+/// the dark panels; larger chain counts cycle (the chain number is always shown).
+pub(crate) fn chain(index: usize) -> Color32 {
+    const COLORS: [Color32; 8] = [
+        Color32::from_rgb(0x7F, 0xD1, 0xB9), // teal
+        Color32::from_rgb(0x7A, 0xA7, 0xE0), // blue
+        Color32::from_rgb(0xE0, 0xB3, 0x6E), // amber
+        Color32::from_rgb(0xB4, 0x9A, 0xE8), // violet
+        Color32::from_rgb(0xE5, 0x8E, 0x73), // coral
+        Color32::from_rgb(0xB8, 0xD4, 0x6E), // lime
+        Color32::from_rgb(0xE0, 0x8A, 0xB8), // pink
+        Color32::from_rgb(0x6E, 0xC6, 0xE0), // cyan
+    ];
+    COLORS[index % COLORS.len()]
+}

@@ -19,3 +19,17 @@ jobs:
       - name: Run all checks
         shell: pwsh
         run: ./scripts/check.ps1
+      - name: Offline FDN qualification matrix
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          New-Item -ItemType Directory -Force artifacts | Out-Null
+          cargo run --release --locked -p reverb-benchmarks -- --matrix --seconds=1 2>&1 | Tee-Object -FilePath artifacts/matrix.log
+          exit $LASTEXITCODE
+      - name: Upload matrix evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fdn-matrix-evidence
+          path: artifacts/matrix.log
+          if-no-files-found: ignore

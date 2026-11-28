@@ -6,8 +6,7 @@ use reverb_parameters::{DelayLines, DiffusionEngine};
 use reverb_presets::{AUDITION_NAMES, audition};
 use std::time::Instant;
 
-mod load;
-use load::FullLoad;
+use crate::load::FullLoad;
 
 const RATE: u32 = 48_000;
 const BLOCK: usize = 128;

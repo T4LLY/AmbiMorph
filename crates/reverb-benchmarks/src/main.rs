@@ -1,3 +1,5 @@
+mod load;
+mod qualification;
 mod quality_run;
 
 use reverb_core::audio::{BusLayout, PrepareSpec};
@@ -6,6 +8,12 @@ use reverb_parameters::{DelayLines, DiffusionEngine};
 use std::hint::black_box;
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--matrix" || arg == "--endurance") {
+        if !qualification::run() {
+            std::process::exit(1);
+        }
+        return;
+    }
     if std::env::args().any(|arg| arg == "--quality") {
         quality_run::run();
         return;

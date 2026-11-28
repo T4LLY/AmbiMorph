@@ -2,20 +2,20 @@
 use reverb_engine::profiling::LoadSummary;
 use std::time::{Duration, Instant};
 
-pub(super) struct FullLoad {
+pub(crate) struct FullLoad {
     values: Vec<f64>,
     rate: f64,
 }
 
 impl FullLoad {
-    pub(super) fn new(blocks: usize, rate: u32) -> Self {
+    pub(crate) fn new(blocks: usize, rate: u32) -> Self {
         Self {
             values: Vec::with_capacity(blocks),
             rate: f64::from(rate),
         }
     }
 
-    pub(super) fn end(&mut self, start: Instant, frames: usize) {
+    pub(crate) fn end(&mut self, start: Instant, frames: usize) {
         self.record(start.elapsed(), frames);
     }
 
@@ -24,7 +24,7 @@ impl FullLoad {
             .push(duration.as_secs_f64() * self.rate / frames as f64);
     }
 
-    pub(super) fn summary(mut self) -> LoadSummary {
+    pub(crate) fn summary(mut self) -> LoadSummary {
         if self.values.is_empty() {
             return LoadSummary::default();
         }

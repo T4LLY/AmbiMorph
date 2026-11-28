@@ -109,7 +109,11 @@ fn frame_with_output(
 
 /// Screen rect and clip rect of the first drawn text equal to `needle`.
 fn drawn_text(output: &egui::FullOutput, needle: &str) -> Option<(egui::Rect, egui::Rect)> {
-    fn walk(shape: &egui::Shape, clip: egui::Rect, needle: &str) -> Option<(egui::Rect, egui::Rect)> {
+    fn walk(
+        shape: &egui::Shape,
+        clip: egui::Rect,
+        needle: &str,
+    ) -> Option<(egui::Rect, egui::Rect)> {
         match shape {
             egui::Shape::Text(text) if text.galley.text() == needle => {
                 Some((text.visual_bounding_rect(), clip))
@@ -135,11 +139,17 @@ fn preset_actions_stay_on_screen_below_a_scrolling_list() {
     let size = egui::vec2(1100.0, 780.0);
     let mut output = None;
     for step in 0..4 {
-        output = Some(frame_with_output(&ctx, &mut model, &mut host, size, 0.05 * f64::from(step)).1);
+        output =
+            Some(frame_with_output(&ctx, &mut model, &mut host, size, 0.05 * f64::from(step)).1);
     }
     let output = output.unwrap();
-    for needle in ["Save the current settings", "Rescan", "Advanced: preset JSON text"] {
-        let (rect, clip) = drawn_text(&output, needle).unwrap_or_else(|| panic!("{needle} not drawn"));
+    for needle in [
+        "Save the current settings",
+        "Rescan",
+        "Advanced: preset JSON text",
+    ] {
+        let (rect, clip) =
+            drawn_text(&output, needle).unwrap_or_else(|| panic!("{needle} not drawn"));
         assert!(
             rect.bottom() <= size.y && clip.contains_rect(rect),
             "{needle} at {rect:?} is not visible (clip {clip:?})"
@@ -150,10 +160,17 @@ fn preset_actions_stay_on_screen_below_a_scrolling_list() {
     let last = reverb_presets::AUDITION_NAMES.last().unwrap();
     // egui skips painting rows scrolled fully out of view.
     if let Some((rect, clip)) = drawn_text(&output, last) {
-        assert!(!clip.contains_rect(rect), "{last} unexpectedly fully visible: {rect:?} in {clip:?}");
+        assert!(
+            !clip.contains_rect(rect),
+            "{last} unexpectedly fully visible: {rect:?} in {clip:?}"
+        );
     }
-    let (first, clip) = drawn_text(&output, reverb_presets::AUDITION_NAMES[0]).expect("first candidate drawn");
-    assert!(clip.contains_rect(first), "list top is not visible: {first:?} in {clip:?}");
+    let (first, clip) =
+        drawn_text(&output, reverb_presets::AUDITION_NAMES[0]).expect("first candidate drawn");
+    assert!(
+        clip.contains_rect(first),
+        "list top is not visible: {first:?} in {clip:?}"
+    );
     let _ = std::fs::remove_dir_all(dir);
 }
 

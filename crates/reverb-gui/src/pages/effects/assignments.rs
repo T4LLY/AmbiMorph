@@ -15,7 +15,11 @@ type Row = Option<usize>;
 /// New assignment after clicking `row` in a line's column: a lit chain cell
 /// toggles back to No FX, any other cell selects that row.
 pub(super) fn clicked(current: Row, row: Row) -> Row {
-    if row.is_some() && current == row { None } else { row }
+    if row.is_some() && current == row {
+        None
+    } else {
+        row
+    }
 }
 
 /// Chains holding Wet-FX-only modules cannot run inside the feedback loop.
@@ -30,7 +34,12 @@ fn row_color(row: Row) -> Color32 {
     row.map_or(palette::TEXT_DIM, palette::chain)
 }
 
-pub(super) fn draw(ui: &mut egui::Ui, draft: &mut Settings, selected: &mut usize, module: &mut usize) {
+pub(super) fn draw(
+    ui: &mut egui::Ui,
+    draft: &mut Settings,
+    selected: &mut usize,
+    module: &mut usize,
+) {
     theme::heading(ui, "Line assignments");
     theme::note(
         ui,
@@ -49,7 +58,10 @@ pub(super) fn draw(ui: &mut egui::Ui, draft: &mut Settings, selected: &mut usize
             }
         });
     if chains == 0 {
-        theme::note(ui, "No chains yet: add one with + Chain above, then route lines here.");
+        theme::note(
+            ui,
+            "No chains yet: add one with + Chain above, then route lines here.",
+        );
     }
 }
 
@@ -99,7 +111,11 @@ fn row_ui(
             let lit = current == row;
             let (rect, response) = ui.allocate_exact_size(
                 CELL,
-                if allowed { Sense::click() } else { Sense::hover() },
+                if allowed {
+                    Sense::click()
+                } else {
+                    Sense::hover()
+                },
             );
             paint_cell(ui, rect, row, lit, allowed, response.hovered());
             let name = row.map_or_else(|| "No FX".to_string(), |c| format!("Chain {}", c + 1));
@@ -137,11 +153,19 @@ fn row_label(
     selected: &mut usize,
     module: &mut usize,
 ) {
-    let sense = if row.is_some() { Sense::click() } else { Sense::hover() };
+    let sense = if row.is_some() {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
     let (rect, response) = ui.allocate_exact_size(vec2(LABEL_WIDTH, CELL.y), sense);
     let painter = ui.painter();
     let swatch = rect.left_center() + vec2(6.0, 0.0);
-    let text_color = if is_selected { palette::TEXT } else { palette::TEXT_DIM };
+    let text_color = if is_selected {
+        palette::TEXT
+    } else {
+        palette::TEXT_DIM
+    };
     match row {
         Some(c) => {
             painter.circle_filled(swatch, 5.0, palette::chain(c));
@@ -158,7 +182,11 @@ fn row_label(
                 Align2::LEFT_CENTER,
                 format!("Chain {}", c + 1),
                 FontId::proportional(13.0),
-                if response.hovered() { palette::TEXT } else { text_color },
+                if response.hovered() {
+                    palette::TEXT
+                } else {
+                    text_color
+                },
             );
             painter.text(
                 name.right_center() + vec2(6.0, 1.0),
@@ -167,7 +195,10 @@ fn row_label(
                 FontId::proportional(10.5),
                 palette::TEXT_DIM,
             );
-            if response.on_hover_text("Select this chain for editing").clicked() {
+            if response
+                .on_hover_text("Select this chain for editing")
+                .clicked()
+            {
                 *selected = c;
                 *module = 0;
             }
@@ -197,9 +228,18 @@ fn paint_cell(ui: &egui::Ui, rect: Rect, row: Row, lit: bool, allowed: bool, hov
             painter.circle_stroke(rect.center(), 4.0, Stroke::new(1.5, palette::TEXT_DIM));
         }
         (false, _) => {
-            let fill = if hovered && allowed { palette::CONTROL_HOVER } else { palette::FIELD };
+            let fill = if hovered && allowed {
+                palette::CONTROL_HOVER
+            } else {
+                palette::FIELD
+            };
             painter.rect_filled(rect, 5.0, fill);
-            painter.rect_stroke(rect, 5.0, Stroke::new(1.0, fade(palette::GRID)), StrokeKind::Inside);
+            painter.rect_stroke(
+                rect,
+                5.0,
+                Stroke::new(1.0, fade(palette::GRID)),
+                StrokeKind::Inside,
+            );
             if hovered && allowed {
                 // Preview of what a click would light up.
                 painter.circle_filled(rect.center(), 3.5, row_color(row).gamma_multiply(0.8));

@@ -3,8 +3,8 @@
 //! Handles edit the leading `Trim` step and the `Envelope` (fade) step that
 //! directly follows it, so their frame positions refer to the original IR.
 use crate::theme;
-use crate::widgets::{Field, readout, top_row};
 use crate::widgets::waveform::Handles;
+use crate::widgets::{Field, readout, top_row};
 use reverb_ir::offline::{BandDecay, DecayAnalysis, Edit, PitchPreservingStretch, Stretch};
 
 pub(crate) fn step_name(edit: &Edit) -> &'static str {

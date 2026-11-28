@@ -31,7 +31,9 @@ pub(super) fn browser(
             ..Default::default()
         }))
         .resizable(false)
-        .show(ui, |ui| selection_actions(ui, model, snapshot, now, actions));
+        .show(ui, |ui| {
+            selection_actions(ui, model, snapshot, now, actions)
+        });
     egui::CentralPanel::default()
         .frame(egui::Frame::new())
         .show(ui, |ui| {

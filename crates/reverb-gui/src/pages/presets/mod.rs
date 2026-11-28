@@ -315,7 +315,9 @@ pub(crate) fn draw(
         egui::ScrollArea::vertical()
             .id_salt("presets_page")
             .auto_shrink([false, false])
-            .show(ui, |ui| columns(ui, MIN_PINNED_HEIGHT, model, snapshot, now, actions));
+            .show(ui, |ui| {
+                columns(ui, MIN_PINNED_HEIGHT, model, snapshot, now, actions)
+            });
     }
 }
 

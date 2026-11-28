@@ -2,8 +2,8 @@
 use super::generate;
 use crate::controllers::ir_jobs::{IrJob, describe};
 use crate::theme;
-use crate::widgets::{caption, top_row};
 use crate::widgets::waveform::{Cache, View};
+use crate::widgets::{caption, top_row};
 use reverb_core::audio::{BusLayout, PrepareSpec};
 use reverb_hybrid::render::{RenderRecipe, render_algorithmic};
 use reverb_ir::offline::{

@@ -134,7 +134,10 @@ fn conv_mix_knob_maps_ends_to_single_routes_and_middle_to_constant_power_paralle
     for percent in [1.0_f32, 25.0, 50.0, 75.0, 99.0] {
         view::set_conv_mix(&mut form, &mut route, percent);
         assert_eq!(route, Route::Parallel);
-        let (fdn, ir): (f32, f32) = (form.fdn_gain.parse().unwrap(), form.ir_gain.parse().unwrap());
+        let (fdn, ir): (f32, f32) = (
+            form.fdn_gain.parse().unwrap(),
+            form.ir_gain.parse().unwrap(),
+        );
         assert!((fdn * fdn + ir * ir - 1.0).abs() < 1e-5);
         assert!((view::conv_mix_percent(&form, route) - percent).abs() < 1e-3);
     }

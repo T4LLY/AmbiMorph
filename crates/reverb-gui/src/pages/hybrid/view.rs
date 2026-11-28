@@ -185,7 +185,12 @@ pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot
 ///   power). In ER/Tail it balances the early IR against the late FDN.
 ///
 /// `loaded` tells whether IR A / IR B currently have a usable asset.
-pub(crate) fn macro_knobs(ui: &mut egui::Ui, form: &mut Form, route: &mut Route, loaded: [bool; 2]) {
+pub(crate) fn macro_knobs(
+    ui: &mut egui::Ui,
+    form: &mut Form,
+    route: &mut Route,
+    loaded: [bool; 2],
+) {
     let fade_routing = matches!(
         form.ir_route,
         None | Some(IrRoute::AOnly | IrRoute::BOnly | IrRoute::Parallel)

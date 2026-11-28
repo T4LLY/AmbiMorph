@@ -16,8 +16,18 @@ pub(super) fn draw(ui: &mut egui::Ui, draft: &mut Settings) {
     let chains = draft.chains.definitions.len();
     top_row(ui, |ui| {
         let slots = [
-            ("wet_fx_pre", "Pre", "input to reverb", &mut draft.chains.pre),
-            ("wet_fx_post", "Post", "reverb output", &mut draft.chains.post),
+            (
+                "wet_fx_pre",
+                "Pre",
+                "input to reverb",
+                &mut draft.chains.pre,
+            ),
+            (
+                "wet_fx_post",
+                "Post",
+                "reverb output",
+                &mut draft.chains.post,
+            ),
             (
                 "wet_fx_parallel",
                 "Parallel",

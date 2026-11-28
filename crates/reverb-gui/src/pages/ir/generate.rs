@@ -2,7 +2,7 @@
 //! FDN rendering of the current settings. Starting values are explicit test
 //! inputs (see phase-7-status.md), not product defaults.
 use crate::theme;
-use crate::widgets::{Field, caption};
+use crate::widgets::{Field, caption, readout, top_row};
 use reverb_ir::offline::{NoiseBand, Procedural, Receiver, Reflection, Room, Wall};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -126,19 +126,17 @@ impl Form {
                 "Rate {rate} Hz (current host/preview rate). Starting values are test inputs, not product defaults."
             ),
         );
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             Field::new("Length", &mut self.frames, 1..=10_000_000)
                 .unit("frames")
                 .speed(100.0)
                 .width(140.0)
                 .show(ui);
-            ui.vertical(|ui| {
-                caption(ui, " ");
-                ui.label(format!(
-                    "{:.2} s",
-                    self.frames as f64 / f64::from(rate.max(1))
-                ));
-            });
+            readout(
+                ui,
+                " ",
+                format!("{:.2} s", self.frames as f64 / f64::from(rate.max(1))),
+            );
         });
         match self.kind {
             Kind::Procedural => self.procedural_form(ui),
@@ -162,7 +160,7 @@ impl Form {
     }
 
     fn procedural_form(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             Field::new("Seed", &mut self.seed, 0..=u64::MAX)
                 .speed(1.0)
                 .width(110.0)
@@ -269,7 +267,7 @@ impl Form {
     }
 
     fn room_form(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             for (i, label) in ["Width X", "Depth Y", "Height Z"].into_iter().enumerate() {
                 Field::new(label, &mut self.dimensions[i], 0.5..=200.0)
                     .unit("m")

@@ -3,7 +3,7 @@ use crate::editor::actions::{Actions, HostParam, HostRequest};
 use crate::editor::state::Page;
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme;
-use crate::widgets::Field;
+use crate::widgets::{Field, caption, top_row};
 use reverb_core::modulation::Waveform;
 use reverb_effects::StereoParameter;
 use reverb_engine::modulation::{FxPath, MAX_ROUTES, MAX_SOURCES, Route, SourceConfig, Target};
@@ -130,7 +130,7 @@ pub(crate) fn draw(
                 } else {
                     ui.label("Live value unavailable / idle");
                 }
-                ui.horizontal_wrapped(|ui| {
+                top_row(ui, |ui| {
                     if source.waveform == Waveform::Envelope {
                         Field::new("Attack", &mut source.attack_seconds, 0.001..=10.0)
                             .unit("s")
@@ -145,15 +145,20 @@ pub(crate) fn draw(
                             .unit("Hz")
                             .speed(0.01)
                             .show(ui);
-                        ui.checkbox(&mut source.tempo_sync, "Host sync");
+                        ui.vertical(|ui| {
+                            caption(ui, "Tempo");
+                            ui.checkbox(&mut source.tempo_sync, "Host sync");
+                        });
                         if source.tempo_sync {
                             Field::new("Beats / cycle", &mut source.beats_per_cycle, 0.0625..=64.0)
                                 .speed(0.0625)
                                 .show(ui);
                         }
                     }
-                    ui.label("Seed");
-                    ui.add(egui::DragValue::new(&mut source.seed).speed(1.0));
+                    Field::new("Seed", &mut source.seed, 0..=u64::MAX)
+                        .speed(1.0)
+                        .width(94.0)
+                        .show(ui);
                 });
             });
             ui.separator();

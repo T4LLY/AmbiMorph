@@ -2,7 +2,7 @@
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme;
 use crate::widgets::delay_lines::{self, LineView};
-use crate::widgets::{Field, caption, spatial_pad};
+use crate::widgets::{Field, caption, readout, spatial_pad, top_row};
 use reverb_core::delay::Distribution;
 use reverb_parameters::{DelayLines, DiffusionEngine, ScalarId};
 
@@ -294,7 +294,7 @@ fn inspector(
     } else {
         "Auto (generated)"
     };
-    ui.horizontal_wrapped(|ui| {
+    top_row(ui, |ui| {
         let response = Field::new("Delay length", &mut ms, 1.0..=1000.0)
             .unit("ms")
             .speed(0.05)
@@ -305,12 +305,13 @@ fn inspector(
         if response.changed() {
             delays.manual_ms[line] = Some(ms);
         }
-        ui.vertical(|ui| {
-            caption(ui, "Samples");
-            ui.label(samples.map_or_else(|| "—".into(), |s| format!("{s} @ {:.0} Hz", rate)));
-        });
+        readout(
+            ui,
+            "Samples",
+            samples.map_or_else(|| "—".into(), |s| format!("{s} @ {:.0} Hz", rate)),
+        );
     });
-    ui.horizontal_wrapped(|ui| {
+    top_row(ui, |ui| {
         ui.allocate_ui_with_layout(
             egui::vec2(150.0, 0.0),
             egui::Layout::top_down(egui::Align::Min),
@@ -346,7 +347,7 @@ fn inspector(
     });
     ui.add_space(6.0);
     let spatial = &mut draft.spatial;
-    ui.horizontal_wrapped(|ui| {
+    top_row(ui, |ui| {
         for (label, values) in [
             ("Input L / R", &mut spatial.input[line]),
             ("Output L / R", &mut spatial.output[line]),
@@ -427,7 +428,7 @@ fn dual_tank_controls(ui: &mut egui::Ui, network: &mut reverb_presets::NetworkSe
         network.dual_tank = enabled.then(reverb_presets::DualTankSettings::default);
     }
     if let Some(tank) = &mut network.dual_tank {
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             Field::new("B Seed", &mut tank.seed, 0..=u64::MAX)
                 .speed(1.0)
                 .width(100.0)

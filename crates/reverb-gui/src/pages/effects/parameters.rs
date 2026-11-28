@@ -3,7 +3,7 @@
 //! approved. Invalid combinations are still rejected by validation.
 use super::texture_parameters;
 use crate::theme;
-use crate::widgets::{Field, Knob, Scale};
+use crate::widgets::{Field, Knob, Scale, top_row};
 use reverb_effects::{Effect, FilterKind};
 
 const COEFFICIENT: Scale = Scale::linear(-0.99, 0.99);
@@ -19,7 +19,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, effect: &mut Effect, rate: f32) {
             samples,
             coefficient,
         } => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 Field::new("Delay", samples, 1..=max_samples)
                     .unit("smp")
                     .speed(0.5)
@@ -35,7 +35,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, effect: &mut Effect, rate: f32) {
             outer,
             inner,
         } => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 Field::new("Outer delay", outer_samples, 1..=max_samples)
                     .unit("smp")
                     .speed(0.5)
@@ -141,7 +141,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, effect: &mut Effect, rate: f32) {
             depth,
             hz,
         } => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 Field::new("Stages", stages, 1..=16)
                     .speed(0.05)
                     .width(80.0)
@@ -193,7 +193,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, effect: &mut Effect, rate: f32) {
             }
         }
         Effect::FrequencyShift { half_taps, hz } => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 Field::new("Half taps", half_taps, 2..=256)
                     .speed(0.2)
                     .width(90.0)

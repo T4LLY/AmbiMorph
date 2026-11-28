@@ -9,7 +9,7 @@ mod texture_parameters;
 
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
-use crate::widgets::{Knob, Scale, caption};
+use crate::widgets::{Knob, Scale, caption, top_row};
 use egui::{RichText, Sense};
 use reverb_engine::chains::{ChainDefinition, EffectSlot};
 use reverb_parameters::{MAX_CHAINS, MAX_MODULES_PER_CHAIN};
@@ -146,7 +146,7 @@ fn chains_panel(
     let full = draft.chains.definitions.len() >= MAX_CHAINS;
     let mut delete = false;
     let mut duplicate = false;
-    ui.horizontal_wrapped(|ui| {
+    top_row(ui, |ui| {
         let definition = &mut draft.chains.definitions[*chain];
         Knob::new("Chain mix", &mut definition.mix, Scale::linear(0.0, 1.0))
             .unit("%")
@@ -352,7 +352,7 @@ fn module_panel(
         ui.add_space(6.0);
         parameters::draw(ui, &mut slot.effect, rate);
         ui.add_space(6.0);
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             Knob::new("Module mix", &mut slot.mix, Scale::linear(0.0, 1.0))
                 .unit("%")
                 .display_factor(100.0)

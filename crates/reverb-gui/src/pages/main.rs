@@ -3,7 +3,7 @@ use crate::editor::actions::Actions;
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
 use crate::widgets::decay_curve::{self, max_hz, shape_name};
-use crate::widgets::{Field, caption};
+use crate::widgets::{Field, caption, readout, top_row};
 use egui::RichText;
 use reverb_core::decay::{DecayPoint, Shape};
 use reverb_parameters::{MAX_DECAY_POINTS, ScalarId};
@@ -80,7 +80,7 @@ pub(crate) fn draw(
             let base = draft.decay.seconds;
             let point = &mut draft.decay.points[i];
             let mut remove = false;
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 ui.vertical(|ui| {
                     caption(ui, "Shape");
                     egui::ComboBox::from_id_salt("decay_shape")
@@ -109,10 +109,11 @@ pub(crate) fn draw(
                     .decimals(3)
                     .default_value(ScalarId::EqQ.spec().default)
                     .show(ui);
-                ui.vertical(|ui| {
-                    caption(ui, "Band target");
-                    ui.label(format!("{:.2} s", (base * point.ratio).min(120.0)));
-                });
+                readout(
+                    ui,
+                    "Band target",
+                    format!("{:.2} s", (base * point.ratio).min(120.0)),
+                );
                 ui.vertical(|ui| {
                     caption(ui, "State");
                     ui.checkbox(&mut point.bypass, "Bypass");

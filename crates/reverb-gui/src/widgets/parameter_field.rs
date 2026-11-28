@@ -118,3 +118,71 @@ impl<'a, T: Numeric> Field<'a, T> {
 pub(crate) fn caption(ui: &mut egui::Ui, text: &str) {
     ui.label(egui::RichText::new(text).small().color(palette::TEXT_DIM));
 }
+
+/// Wrapping row whose items share a top edge. Use it for captioned fields:
+/// in `horizontal_wrapped` a captioned group starts at the centre of the
+/// current row and then grows the row, so each following group starts lower.
+pub(crate) fn top_row<R>(
+    ui: &mut egui::Ui,
+    add_contents: impl FnOnce(&mut egui::Ui) -> R,
+) -> egui::InnerResponse<R> {
+    ui.with_layout(
+        egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true),
+        add_contents,
+    )
+}
+
+/// Read-only value under a caption, centred on the same line as field values.
+pub(crate) fn readout(ui: &mut egui::Ui, caption_text: &str, text: impl Into<egui::WidgetText>) {
+    ui.vertical(|ui| {
+        caption(ui, caption_text);
+        ui.allocate_ui_with_layout(
+            egui::vec2(0.0, 24.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| ui.label(text),
+        );
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn captioned_items_in_a_top_row_share_their_top_edge() {
+        let ctx = egui::Context::default();
+        crate::theme::ensure(&ctx);
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(900.0, 400.0),
+            )),
+            ..Default::default()
+        };
+        let output = ctx.run_ui(input, |ui| {
+            let mut tops = Vec::new();
+            let mut values = [1.0_f32; 4];
+            let mut flag = false;
+            top_row(ui, |ui| {
+                for (i, value) in values.iter_mut().enumerate() {
+                    let response = Field::new("Value", value, 0.0..=2.0).width(72.0).show(ui);
+                    tops.push((i, response.rect.top()));
+                }
+                let group = ui.vertical(|ui| {
+                    caption(ui, "Flag");
+                    ui.checkbox(&mut flag, "Long checkbox label");
+                });
+                tops.push((9, group.response.rect.top() + 0.0));
+            });
+            // Field responses are the value boxes; all must sit on one line.
+            let first = tops[0].1;
+            for (i, top) in &tops[..4] {
+                assert!((top - first).abs() < 0.5, "field {i} top {top} vs {first}");
+            }
+            // The checkbox group's caption starts where the field captions do.
+            let caption_top = first - 6.0 - ui.text_style_height(&egui::TextStyle::Small);
+            assert!((tops[4].1 - caption_top).abs() < 2.0, "{tops:?}");
+        });
+        output.drop_without_applying_deltas();
+    }
+}

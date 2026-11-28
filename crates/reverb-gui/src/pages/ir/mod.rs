@@ -9,7 +9,7 @@ use crate::controllers::wav_picker;
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
 use crate::widgets::waveform::{self, View, Waveform};
-use crate::widgets::{Field, caption};
+use crate::widgets::{Field, caption, top_row};
 use egui::RichText;
 use reverb_ir::offline::{ALGORITHM_VERSION, Alignment, EditRecipe, analyze, morph};
 use state::{Output, SlotId, start_generation};
@@ -390,7 +390,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     theme::card().show(ui, |ui| {
         theme::heading(ui, "Morph IR A ↔ IR B");
         let form = &mut page.morph;
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             Field::new("Delay A", &mut form.delay_a, 0..=10_000_000).unit("frames").speed(1.0).show(ui);
             Field::new("Gain A", &mut form.gain_a, 0.0..=4.0).speed(0.005).decimals(3).show(ui);
             ui.vertical(|ui| {

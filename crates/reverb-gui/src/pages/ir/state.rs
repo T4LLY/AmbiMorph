@@ -2,7 +2,7 @@
 use super::generate;
 use crate::controllers::ir_jobs::{IrJob, describe};
 use crate::theme;
-use crate::widgets::caption;
+use crate::widgets::{caption, top_row};
 use crate::widgets::waveform::{Cache, View};
 use reverb_core::audio::{BusLayout, PrepareSpec};
 use reverb_hybrid::render::{RenderRecipe, render_algorithmic};
@@ -111,7 +111,7 @@ impl LimitsInput {
             .map_err(|_| "Enter an explicit Max file bytes limit".into())
     }
     pub fn show(&mut self, ui: &mut egui::Ui) {
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             for (label, value, hint) in [
                 ("Max frames", &mut self.frames, "e.g. 100000"),
                 ("Max work units", &mut self.work, "e.g. 20000000"),

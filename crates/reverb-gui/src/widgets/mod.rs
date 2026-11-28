@@ -11,4 +11,4 @@ pub(crate) mod spatial_pad;
 pub(crate) mod waveform;
 
 pub(crate) use knob::{Knob, Scale};
-pub(crate) use parameter_field::{Field, caption};
+pub(crate) use parameter_field::{Field, caption, readout, top_row};

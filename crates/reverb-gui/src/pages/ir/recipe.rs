@@ -3,7 +3,7 @@
 //! Handles edit the leading `Trim` step and the `Envelope` (fade) step that
 //! directly follows it, so their frame positions refer to the original IR.
 use crate::theme;
-use crate::widgets::Field;
+use crate::widgets::{Field, readout, top_row};
 use crate::widgets::waveform::Handles;
 use reverb_ir::offline::{BandDecay, DecayAnalysis, Edit, PitchPreservingStretch, Stretch};
 
@@ -129,10 +129,11 @@ fn frames_field(ui: &mut egui::Ui, label: &str, value: &mut usize, rate: u32) ->
         .width(140.0)
         .show(ui)
         .changed();
-    ui.label(format!(
-        "{:.1} ms",
-        *value as f64 * 1000.0 / f64::from(rate.max(1))
-    ));
+    readout(
+        ui,
+        " ",
+        format!("{:.1} ms", *value as f64 * 1000.0 / f64::from(rate.max(1))),
+    );
     changed
 }
 
@@ -169,14 +170,14 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
     let mut changed = false;
     match edit {
         Edit::Trim { start, end } => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 changed |= frames_field(ui, "Start", start, rate);
                 changed |= frames_field(ui, "End (exclusive)", end, rate);
             });
         }
         Edit::Reverse => theme::note(ui, "Reverses each channel in time."),
         Edit::Stretch(config) => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 changed |= Field::new("Duration ratio", &mut config.ratio, 0.25..=4.0)
                     .unit("×")
                     .speed(0.005)
@@ -191,7 +192,7 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
             theme::warning(ui, "Varispeed: changes pitch as well as duration.");
         }
         Edit::PitchPreservingStretch(config) => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 changed |= Field::new("Duration ratio", &mut config.ratio, 0.25..=4.0)
                     .unit("×")
                     .speed(0.005)
@@ -209,7 +210,7 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
             );
         }
         Edit::Envelope { fade_in, fade_out } => {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 changed |= frames_field(ui, "Fade in", fade_in, rate);
                 changed |= frames_field(ui, "Fade out", fade_out, rate);
             });
@@ -298,7 +299,7 @@ fn band_edges(ui: &mut egui::Ui, edges: &mut Vec<f64>, values: &mut Vec<f64>, in
 
 pub(crate) fn analysis_editor(ui: &mut egui::Ui, analysis: &mut DecayAnalysis) -> bool {
     let mut changed = false;
-    ui.horizontal_wrapped(|ui| {
+    top_row(ui, |ui| {
         changed |= Field::new("Upper", &mut analysis.upper_db, -60.0..=-0.1)
             .unit("dB")
             .speed(0.1)

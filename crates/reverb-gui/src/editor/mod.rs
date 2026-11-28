@@ -166,9 +166,15 @@ impl EditorModel {
             )
             .show(ui, |ui| {
                 layout::banners(self, ui);
-                egui::ScrollArea::vertical()
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| self.page(ui, snapshot, now, &mut actions));
+                if self.page == Page::Presets {
+                    // The preset browser fills the height itself: its list
+                    // scrolls and its actions stay pinned at the bottom.
+                    self.page(ui, snapshot, now, &mut actions);
+                } else {
+                    egui::ScrollArea::vertical()
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.page(ui, snapshot, now, &mut actions));
+                }
             });
 
         pages::hybrid::observe_draft(self);

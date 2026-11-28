@@ -23,6 +23,26 @@ pub(super) fn browser(
             .desired_width(f32::INFINITY),
     );
     ui.add_space(4.0);
+    // The actions stay pinned under the list; only the list scrolls. The bottom
+    // panel is laid out first so the list gets whatever height remains.
+    egui::Panel::bottom("preset_actions")
+        .frame(egui::Frame::new().inner_margin(egui::Margin {
+            top: 6,
+            ..Default::default()
+        }))
+        .resizable(false)
+        .show(ui, |ui| selection_actions(ui, model, snapshot, now, actions));
+    egui::CentralPanel::default()
+        .frame(egui::Frame::new())
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("preset_list")
+                .auto_shrink([false, false])
+                .show(ui, |ui| preset_list(ui, model));
+        });
+}
+
+fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
     let page = &mut model.presets;
     let favorites = &mut model.prefs.prefs.favorites;
     let mut favorite_changed = false;
@@ -110,9 +130,18 @@ pub(super) fn browser(
     if favorite_changed {
         model.prefs.save();
     }
-    theme::error(ui, &page.library.error.clone());
+}
 
-    // Selected item: target preview and actions.
+/// Library errors, the selected preset's target preview and actions, saving
+/// and the JSON panel: everything pinned below the scrolling list.
+fn selection_actions(
+    ui: &mut egui::Ui,
+    model: &mut EditorModel,
+    snapshot: &Snapshot<'_>,
+    now: f64,
+    actions: &mut Actions,
+) {
+    theme::error(ui, &model.presets.library.error.clone());
     let selected = model.presets.selected.clone();
     let selected_preset: Option<(String, Result<Preset, String>)> = match &selected {
         Some(Selected::File(path)) => model
@@ -124,7 +153,6 @@ pub(super) fn browser(
             .map(|e| (e.name.clone(), e.preset.clone())),
         _ => None,
     };
-    ui.add_space(6.0);
     match (&selected, &selected_preset) {
         (Some(Selected::Candidate(_)), _) => {
             theme::note(ui, target_text(Scope::Full, 0, 0, &model.sync.draft));
@@ -249,7 +277,13 @@ pub(super) fn browser(
     }
     egui::CollapsingHeader::new("Advanced: preset JSON text")
         .id_salt("preset_json")
-        .show(ui, |ui| json_panel(ui, model, snapshot, now, actions));
+        .show(ui, |ui| {
+            // Bounded so an open JSON editor cannot squeeze the list away.
+            egui::ScrollArea::vertical()
+                .id_salt("preset_json_scroll")
+                .max_height(240.0)
+                .show(ui, |ui| json_panel(ui, model, snapshot, now, actions));
+        });
 }
 
 fn save_panel(ui: &mut egui::Ui, model: &mut EditorModel) {

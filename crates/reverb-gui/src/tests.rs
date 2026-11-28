@@ -41,6 +41,17 @@ fn frame(
     size: egui::Vec2,
     time: f64,
 ) -> Actions {
+    frame_with_output(ctx, model, host, size, time).0
+}
+
+/// Like [`frame`], also returning what was drawn.
+fn frame_with_output(
+    ctx: &egui::Context,
+    model: &mut EditorModel,
+    host: &mut Host,
+    size: egui::Vec2,
+    time: f64,
+) -> (Actions, egui::FullOutput) {
     let spec = PrepareSpec::new(48_000.0, 256, BusLayout::StereoToStereo).unwrap();
     let input = egui::RawInput {
         screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
@@ -93,7 +104,57 @@ fn frame(
     }
     host.freeze = actions.freeze;
     host.measure = actions.measure;
-    actions
+    (actions, output)
+}
+
+/// Screen rect and clip rect of the first drawn text equal to `needle`.
+fn drawn_text(output: &egui::FullOutput, needle: &str) -> Option<(egui::Rect, egui::Rect)> {
+    fn walk(shape: &egui::Shape, clip: egui::Rect, needle: &str) -> Option<(egui::Rect, egui::Rect)> {
+        match shape {
+            egui::Shape::Text(text) if text.galley.text() == needle => {
+                Some((text.visual_bounding_rect(), clip))
+            }
+            egui::Shape::Vec(shapes) => shapes.iter().find_map(|s| walk(s, clip, needle)),
+            _ => None,
+        }
+    }
+    output
+        .shapes
+        .iter()
+        .find_map(|clipped| walk(&clipped.shape, clipped.clip_rect, needle))
+}
+
+#[test]
+fn preset_actions_stay_on_screen_below_a_scrolling_list() {
+    let dir = config_dir("preset-pin");
+    let mut model = EditorModel::with_config_dir(Some(dir.clone()));
+    model.page = Page::Presets;
+    let ctx = egui::Context::default();
+    let mut host = Host::new();
+    // Default editor size; very short windows fall back to scrolling the page.
+    let size = egui::vec2(1100.0, 780.0);
+    let mut output = None;
+    for step in 0..4 {
+        output = Some(frame_with_output(&ctx, &mut model, &mut host, size, 0.05 * f64::from(step)).1);
+    }
+    let output = output.unwrap();
+    for needle in ["Save the current settings", "Rescan", "Advanced: preset JSON text"] {
+        let (rect, clip) = drawn_text(&output, needle).unwrap_or_else(|| panic!("{needle} not drawn"));
+        assert!(
+            rect.bottom() <= size.y && clip.contains_rect(rect),
+            "{needle} at {rect:?} is not visible (clip {clip:?})"
+        );
+    }
+    // The candidate list is longer than its area, so its last entry sits
+    // outside the list viewport (it scrolls) while the actions stay visible.
+    let last = reverb_presets::AUDITION_NAMES.last().unwrap();
+    // egui skips painting rows scrolled fully out of view.
+    if let Some((rect, clip)) = drawn_text(&output, last) {
+        assert!(!clip.contains_rect(rect), "{last} unexpectedly fully visible: {rect:?} in {clip:?}");
+    }
+    let (first, clip) = drawn_text(&output, reverb_presets::AUDITION_NAMES[0]).expect("first candidate drawn");
+    assert!(clip.contains_rect(first), "list top is not visible: {first:?} in {clip:?}");
+    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]

@@ -307,15 +307,48 @@ pub(crate) fn draw(
         }
         ui.add_space(8.0);
     }
-    ui.horizontal_top(|ui| {
-        ui.vertical(|ui| {
-            ui.set_width(170.0);
-            theme::card().show(ui, |ui| categories(ui, &mut model.presets));
-        });
-        ui.vertical(|ui| {
-            theme::card().show(ui, |ui| browser::browser(ui, model, snapshot, now, actions));
+    let height = ui.available_height();
+    if height >= MIN_PINNED_HEIGHT {
+        columns(ui, height, model, snapshot, now, actions);
+    } else {
+        // Too short to pin the actions under a usable list: scroll the page.
+        egui::ScrollArea::vertical()
+            .id_salt("presets_page")
+            .auto_shrink([false, false])
+            .show(ui, |ui| columns(ui, MIN_PINNED_HEIGHT, model, snapshot, now, actions));
+    }
+}
+
+/// Page height below which the browser stops pinning its actions.
+const MIN_PINNED_HEIGHT: f32 = 420.0;
+/// Category buttons (150) plus card margins and stroke.
+const CATEGORY_COLUMN_WIDTH: f32 = 176.0;
+
+/// Categories and browser side by side in explicit rects of `height`, so the
+/// browser can pin its actions to a known bottom edge.
+fn columns(
+    ui: &mut egui::Ui,
+    height: f32,
+    model: &mut EditorModel,
+    snapshot: &Snapshot<'_>,
+    now: f64,
+    actions: &mut Actions,
+) {
+    let gap = ui.spacing().item_spacing.x;
+    let area = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), height));
+    let left = egui::Rect::from_min_size(area.min, egui::vec2(CATEGORY_COLUMN_WIDTH, height));
+    let right = egui::Rect::from_min_max(egui::pos2(left.right() + gap, area.top()), area.max);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
+        theme::card().show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("preset_categories")
+                .show(ui, |ui| categories(ui, &mut model.presets));
         });
     });
+    ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| {
+        theme::card().show(ui, |ui| browser::browser(ui, model, snapshot, now, actions));
+    });
+    ui.advance_cursor_after_rect(area);
 }
 
 fn categories(ui: &mut egui::Ui, page: &mut PresetPage) {

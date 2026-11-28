@@ -103,6 +103,7 @@ impl NiceEguiApp for ProductEditor {
             .load(std::sync::atomic::Ordering::Acquire);
         let snapshot = Snapshot {
             settings: &settings,
+            accepted: &accepted,
             spec,
             active,
             gain: self.params.output_gain.value(),

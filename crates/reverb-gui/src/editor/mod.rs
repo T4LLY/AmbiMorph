@@ -23,6 +23,8 @@ use synchronization::Sync;
 /// Host and DSP state the wrapper reads each frame.
 pub struct Snapshot<'a> {
     pub settings: &'a Settings,
+    /// Last configuration acknowledged by the audio/control handoff.
+    pub accepted: &'a Settings,
     pub spec: PrepareSpec,
     pub active: bool,
     pub gain: f32,

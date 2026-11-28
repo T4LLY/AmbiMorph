@@ -50,6 +50,7 @@ fn frame(
     let settings = host.settings.clone();
     let snapshot = Snapshot {
         settings: &settings,
+        accepted: &settings,
         spec,
         active: true,
         gain: host.gain,
@@ -165,6 +166,7 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
     let snapshot_settings = current.clone();
     let snapshot = Snapshot {
         settings: &snapshot_settings,
+        accepted: &snapshot_settings,
         spec,
         active: true,
         gain: 0.0,

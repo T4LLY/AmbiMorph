@@ -65,6 +65,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     let draft = &mut model.sync.draft;
     let selection = &mut model.selection;
     let page = &mut model.effects;
+    theme::card().show(ui, |ui| routing::draw(ui, draft));
     ui.columns_const(|[left, right]| {
         theme::card().show(left, |ui| {
             chains_panel(ui, draft, &mut selection.chain, &mut selection.module, page)
@@ -77,7 +78,6 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     if let Some(chain) = draft.chains.definitions.get_mut(selection.chain) {
         theme::card().show(ui, |ui| macros::draw(ui, chain));
     }
-    theme::card().show(ui, |ui| routing::draw(ui, draft));
     theme::card().show(ui, |ui| assignment_table(ui, draft));
 }
 
@@ -123,21 +123,26 @@ fn chains_panel(
     *chain = (*chain).min(draft.chains.definitions.len() - 1);
     let lines = assigned_lines(draft, *chain);
     theme::heading(ui, &format!("FX Chain {}", *chain + 1));
-    ui.label(
-        RichText::new(if lines.is_empty() {
-            "Assigned: none".to_string()
-        } else {
-            format!(
-                "Assigned: {}",
-                lines
-                    .iter()
-                    .map(|l| format!("D{}", l + 1))
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            )
-        })
-        .color(palette::TEXT_DIM),
-    );
+    let mut routes: Vec<String> = lines.iter().map(|l| format!("D{}", l + 1)).collect();
+    for (name, assigned) in [
+        ("Pre", draft.chains.pre),
+        ("Post", draft.chains.post),
+        ("Parallel", draft.chains.parallel),
+    ] {
+        if assigned == Some(*chain) {
+            routes.push(name.into());
+        }
+    }
+    if routes.is_empty() {
+        theme::warning(
+            ui,
+            "Unassigned chain: changes cannot affect the sound. Assign it in Wet FX routing above or Line assignments below.",
+        );
+    } else {
+        ui.label(
+            RichText::new(format!("Assigned: {}", routes.join(", "))).color(palette::TEXT_DIM),
+        );
+    }
     let full = draft.chains.definitions.len() >= MAX_CHAINS;
     let mut delete = false;
     let mut duplicate = false;

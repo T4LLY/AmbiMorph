@@ -25,11 +25,8 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     let draft = &mut model.sync.draft;
     let selection = &mut model.selection;
     let error = &mut model.sync.error;
-    let resolved = draft.network.resolved_plan(rate);
-    let lengths = resolved
-        .as_ref()
-        .ok()
-        .and_then(|plan| plan.lengths(rate, draft.network.lines).ok());
+    let mut resolved = None;
+    let mut lengths = None;
     ui.columns_const(|[left, right]| {
         theme::card().show(left, |ui| {
             theme::heading(ui, &format!("Delay Network  /  {}", crate::editor::layout::engine_name(draft.network.engine)));
@@ -127,10 +124,17 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 }
             });
             ui.add_space(6.0);
+            // Resolve after the controls: the count and generator may have changed
+            // in this very frame. Clamp selection before either column reads it.
+            selection.clamp(draft.network.lines.count(), draft.chains.definitions.len());
+            let (plan, samples) = resolve_view(&draft.network, rate);
+            resolved = Some(plan);
+            lengths = samples;
+            let plan = resolved.as_ref().expect("left column resolved the plan");
             let views: Vec<LineView> = (0..draft.network.lines.count())
                 .map(|i| LineView {
-                    ms: resolved.as_ref().ok().and_then(|p| p.manual_ms[i]),
-                    samples: lengths.as_ref().map(|l| l.samples()[i]),
+                    ms: plan.as_ref().ok().and_then(|p| p.manual_ms[i]),
+                    samples: lengths.as_ref().and_then(|l| l.samples().get(i).copied()),
                     manual: draft.network.delays.manual_ms[i].is_some(),
                     locked: draft.network.delays.locked[i],
                     chain: draft.chains.lines[i],
@@ -140,20 +144,36 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             if let Some((line, additive)) = delay_lines::show(ui, &views, &selection.lines, max_ms) {
                 selection.click_line(line, additive);
             }
-            if let Err(e) = &resolved {
+            if let Err(e) = plan {
                 theme::error(ui, e);
             }
             theme::note(ui, "Inactive line settings are retained when the line count changes. Lengths are rounded to whole samples.");
         });
         theme::card().show(right, |ui| {
+            let Some(resolved) = resolved.as_ref() else { return };
             let primary = selection.primary_line();
             if selection.lines.len() > 1 {
-                inspector_multi(ui, draft, &selection.lines, &resolved);
+                inspector_multi(ui, draft, &selection.lines, resolved);
             } else {
-                inspector(ui, draft, primary, rate, resolved.as_ref().ok(), lengths.as_ref().map(|l| l.samples()[primary]));
+                inspector(ui, draft, primary, rate, resolved.as_ref().ok(), lengths.as_ref().and_then(|l| l.samples().get(primary).copied()));
             }
         });
     });
+}
+
+fn resolve_view(
+    network: &reverb_presets::NetworkSettings,
+    rate: f32,
+) -> (
+    Result<reverb_core::delay::DelayPlan, String>,
+    Option<reverb_core::delay::DelayLengths>,
+) {
+    let resolved = network.resolved_plan(rate);
+    let lengths = resolved
+        .as_ref()
+        .ok()
+        .and_then(|plan| plan.lengths(rate, network.lines).ok());
+    (resolved, lengths)
 }
 
 fn chain_combo(
@@ -345,6 +365,37 @@ fn dual_tank_controls(ui: &mut egui::Ui, network: &mut reverb_presets::NetworkSe
             }
             Err(error) => theme::note(ui, error),
             Ok(None) => {}
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn changing_line_count_rebuilds_view_and_clamps_selection() {
+        let mut settings = reverb_presets::Settings::default();
+        let mut selection = crate::editor::state::Selection::default();
+        for lines in [
+            DelayLines::Eight,
+            DelayLines::Sixteen,
+            DelayLines::Four,
+            DelayLines::Eight,
+            DelayLines::Sixteen,
+        ] {
+            selection.click_line(settings.network.lines.count() - 1, false);
+            settings.network.lines = lines;
+            selection.clamp(lines.count(), 0);
+            let (plan, lengths) = resolve_view(&settings.network, 48_000.0);
+            let plan = plan.unwrap();
+            let lengths = lengths.unwrap();
+            assert_eq!(lengths.samples().len(), lines.count());
+            for i in 0..lines.count() {
+                assert!(plan.manual_ms[i].is_some());
+                assert!(lengths.samples()[i] > 0);
+            }
+            assert!(selection.primary_line() < lines.count());
         }
     }
 }

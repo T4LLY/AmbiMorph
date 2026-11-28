@@ -103,3 +103,60 @@ fn texture_candidates_route_effects_outside_feedback() {
     }
     assert!(audition(AUDITION_NAMES.len()).is_none());
 }
+
+#[test]
+fn live_line_count_and_assigned_fx_updates_reach_audio() {
+    use reverb_parameters::DelayLines;
+    let spec = spec();
+    let mut current = Settings::default();
+    current.mix = 100.0;
+    let mut reverb =
+        Reverb::from_prepared(spec, current.prepare(spec).unwrap(), current.mix).unwrap();
+    let (mut control, mut audio) = ownership_channel();
+    let mut live = LiveEdit::default();
+    let mut candidates = Vec::new();
+    for count in [DelayLines::Sixteen, DelayLines::Four, DelayLines::Eight] {
+        let mut next = current.clone();
+        next.network.lines = count;
+        candidates.push(next.clone());
+        current = next;
+    }
+    current.chains.definitions.push(ChainDefinition {
+        modules: vec![EffectSlot {
+            effect: Effect::Saturation { drive: 1.5 },
+            mix: 1.0,
+            bypass: false,
+        }],
+        mix: 1.0,
+        bypass: false,
+    });
+    current.chains.post = Some(0);
+    candidates.push(current.clone());
+    current.chains.definitions[0].modules[0].effect = Effect::Saturation { drive: 5.0 };
+    candidates.push(current);
+    let mut previous = Settings::default();
+    previous.mix = 100.0;
+    for next in candidates {
+        control.submit_latest(next.prepare_update(&previous, spec).unwrap());
+        assert!(live.service(&mut reverb, &mut audio, 48, true));
+        for _ in 0..48 {
+            reverb.process_frame(0.1, -0.1);
+        }
+        live.service(&mut reverb, &mut audio, 48, true);
+        assert!(control.reclaim().unwrap().applied);
+        assert_eq!(reverb.network().line_count(), next.network.lines.count());
+        reverb.reset();
+        let mut expected =
+            Reverb::from_prepared(spec, next.prepare(spec).unwrap(), next.mix).unwrap();
+        for i in 0..4096 {
+            let x = if i == 0 { 0.8 } else { 0.0 };
+            let actual = reverb.process_frame(x, 0.0);
+            let reference = expected.process_frame(x, 0.0);
+            assert_eq!(
+                actual, reference,
+                "acknowledged graph differs from newly prepared graph"
+            );
+        }
+        previous = next;
+    }
+}

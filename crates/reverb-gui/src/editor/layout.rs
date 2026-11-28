@@ -71,6 +71,16 @@ pub(crate) fn header(
     );
     ui.add_space(4.0);
     macros(model, ui, snapshot, actions);
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(model.sync.has_local_edits(), egui::Button::new("Apply settings now"))
+            .on_hover_text("Optional: validate and submit the current settings immediately. Auto apply remains enabled. For the Hybrid form use Apply live audition.")
+            .clicked()
+        {
+            model.sync.request_apply();
+        }
+        ui.label("Auto apply enabled");
+    });
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
         crate::widgets::meter::show(
@@ -209,14 +219,15 @@ pub(crate) fn banners(model: &mut EditorModel, ui: &mut egui::Ui) {
 pub(crate) fn status_bar(model: &mut EditorModel, ui: &mut egui::Ui, snapshot: &Snapshot<'_>) {
     let phase = model.sync.phase(snapshot.pending);
     let (marker, text, color) = match phase {
-        Phase::Active => ("●", "Active", palette::ACCENT),
+        Phase::Active if !snapshot.active => ("○", "Stored / DSP inactive", palette::TEXT_DIM),
+        Phase::Active => ("●", "Applied", palette::ACCENT),
         Phase::Editing => ("◐", "Editing", palette::WARNING),
         Phase::Validating => ("◌", "Validating…", palette::WARNING),
         Phase::Committing => ("◌", "Sending…", palette::WARNING),
         Phase::Queued => ("◌", "Preparing / waiting for transition", palette::WARNING),
         Phase::Rejected => ("✖", "Rejected (previous settings kept)", palette::ERROR),
     };
-    let active = snapshot.settings;
+    let active = snapshot.accepted;
     ui.horizontal_wrapped(|ui| {
         ui.label(RichText::new(format!("{marker} {text}")).color(color))
             .on_hover_text("Editor draft vs. host/audio configuration");
@@ -226,7 +237,13 @@ pub(crate) fn status_bar(model: &mut EditorModel, ui: &mut egui::Ui, snapshot: &
             engine_name(active.network.engine),
             active.network.lines.count()
         ))
-        .on_hover_text("Active configuration (host state)");
+        .on_hover_text("Last audio-acknowledged configuration (not the draft)");
+        if snapshot.pending {
+            ui.label(format!(
+                "Requested: {} lines",
+                snapshot.settings.network.lines.count()
+            ));
+        }
         if snapshot.freeze_status == 1 || snapshot.freeze_status == 2 {
             ui.separator();
             ui.label(RichText::new("❄ Freeze").color(palette::SECONDARY))
@@ -264,14 +281,13 @@ pub(crate) fn status_bar(model: &mut EditorModel, ui: &mut egui::Ui, snapshot: &
         ui.label("Latency 0 smp").on_hover_text(
             "Reported added latency. Pre-delay and wet delays are intentional and not compensated.",
         );
-        let message = if model.status.is_empty() {
-            snapshot.message
-        } else {
-            model.status.as_str()
-        };
-        if !message.is_empty() {
+        if !snapshot.message.is_empty() {
             ui.separator();
-            ui.label(RichText::new(message).color(palette::TEXT_DIM));
+            ui.label(RichText::new(snapshot.message).color(palette::TEXT_DIM));
+        }
+        if !model.status.is_empty() {
+            ui.separator();
+            ui.label(RichText::new(&model.status).color(palette::TEXT_DIM));
         }
     });
 }

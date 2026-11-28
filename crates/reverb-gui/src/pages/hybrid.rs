@@ -160,6 +160,23 @@ fn field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
     });
 }
 
+fn apply_form(model: &mut EditorModel) {
+    if model.route_view == Route::FdnOnly {
+        model.sync.draft.hybrid = None;
+        model.hybrid.error.clear();
+        model.sync.request_apply();
+        return;
+    }
+    match build(model) {
+        Ok(config) => {
+            model.sync.draft.hybrid = Some(Arc::new(config));
+            model.hybrid.error.clear();
+            model.sync.request_apply();
+        }
+        Err(error) => model.hybrid.error = error,
+    }
+}
+
 pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapshot<'_>) {
     if let Some(result) = model.hybrid.alignment_job.as_ref().and_then(IrJob::poll) {
         model.hybrid.alignment_job = None;
@@ -186,6 +203,13 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 ui.selectable_value(&mut model.route_view, route, route.label());
             }
         });
+        theme::note(ui, "Route and IR controls below are a draft until Apply live audition. General settings auto apply; this form requires explicit confirmation.");
+        if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Apply live audition")).on_disabled_hover_text("Activate audio, release Freeze and let the pending transition finish first").clicked() {
+            apply_form(model);
+        }
+        if !model.hybrid.error.is_empty() {
+            theme::error(ui, &model.hybrid.error);
+        }
         routing::show(ui, model.route_view, 220.0);
         theme::note(ui, model.route_view.structure());
         theme::note(ui, model.route_view.freeze());
@@ -194,8 +218,8 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             theme::note(ui, "Manual ER/Tail trial: edit early IR window and FDN input delay; use Main/Decay for late tonal balance. Built-in FDN early reflections are skipped.");
         }
         if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0, egui::Button::new("Return to FDN only")).clicked() {
-            model.sync.draft.hybrid = None;
-            model.hybrid.error.clear();
+            model.route_view = Route::FdnOnly;
+            apply_form(model);
         }
     });
     if model.route_view == Route::FdnOnly {
@@ -283,13 +307,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         }
         theme::note(ui, "Embedding is opt-in; only embed material you may save/share. IR-only cannot Freeze. FDN → IR continues filtering the held FDN. Hold keeps the retiring output at unity before fading; overlap may increase level and CPU. Live router bytes covers active + retiring DSP buffers, not whole-process memory. Apply again after editing IR.");
         if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Apply live audition")).clicked() {
-            match build(model) {
-                Ok(config) => {
-                    model.sync.draft.hybrid = Some(Arc::new(config));
-                    model.hybrid.error.clear();
-                }
-                Err(error) => model.hybrid.error = error,
-            }
+            apply_form(model);
         }
         if !model.hybrid.error.is_empty() {
             ui.label(&model.hybrid.error);
@@ -381,4 +399,74 @@ fn restore_form(model: &mut EditorModel, config: &PreviewConfig) {
         f.tail_delay = er.tail_delay_ms.to_string();
     }
     f.error.clear();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use reverb_core::audio::{BusLayout, PrepareSpec};
+    use reverb_engine::{Reverb, handoff::ownership_channel, live::LiveEdit};
+    use reverb_ir::IrAsset;
+
+    #[test]
+    fn applying_hybrid_form_gain_changes_live_audio_and_fdn_route_clears_it() {
+        let spec = PrepareSpec::new(48_000.0, 128, BusLayout::StereoToStereo).unwrap();
+        let mut model = EditorModel::with_config_dir(None);
+        let config = PreviewConfig {
+            route: OuterRoute::IrOnly,
+            ir_route: IrRoute::AOnly,
+            slots: [
+                Some(PreviewSlot {
+                    asset: Arc::new(
+                        IrAsset::from_channels(48_000, vec![vec![1.0], vec![1.0]], 1).unwrap(),
+                    ),
+                    mapping: Mapping::Stereo { left: 0, right: 1 },
+                    gain: 1.0,
+                    source: None,
+                }),
+                None,
+            ],
+            partitions: vec![8, 32],
+            resample_radius: 8,
+            resample_gain: ResampleGain::Waveform,
+            limits: PrepareLimits {
+                max_ir_frames: 4096,
+                max_buffer_bytes: 1024 * 1024,
+            },
+            max_work: 100_000,
+            fdn_gain: 0.0,
+            ir_gain: 1.0,
+            retirement_fade_ms: None,
+            embed_in_state: false,
+            max_embedded_bytes: None,
+            freeze_fdn: false,
+            max_live_buffer_bytes: None,
+            retirement_hold_ms: None,
+        };
+        model.sync.draft.mix = 100.0;
+        restore_form(&mut model, &config);
+        apply_form(&mut model);
+        assert!(model.hybrid.error.is_empty());
+        let previous = model.sync.draft.clone();
+        let mut engine =
+            Reverb::from_prepared(spec, previous.prepare(spec).unwrap(), previous.mix).unwrap();
+        assert!((engine.process_frame(0.25, 0.25)[0] - 0.25).abs() < 1e-6);
+        model.hybrid.ir_gain = "0.5".into();
+        apply_form(&mut model);
+        let next = model.sync.draft.clone();
+        assert_eq!(next.hybrid.as_ref().unwrap().ir_gain, 0.5);
+        let (mut control, mut audio) = ownership_channel();
+        let mut live = LiveEdit::default();
+        control.submit_latest(next.prepare_update(&previous, spec).unwrap());
+        assert!(live.service(&mut engine, &mut audio, 48, true));
+        for _ in 0..48 {
+            engine.process_frame(0.0, 0.0);
+        }
+        live.service(&mut engine, &mut audio, 48, true);
+        assert!(control.reclaim().unwrap().applied);
+        assert!((engine.process_frame(0.25, 0.25)[0] - 0.125).abs() < 1e-6);
+        model.route_view = Route::FdnOnly;
+        apply_form(&mut model);
+        assert!(model.sync.draft.hybrid.is_none());
+    }
 }

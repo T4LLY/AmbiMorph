@@ -65,6 +65,7 @@ pub(crate) struct Sync {
     generation: u64,
     requested: Option<(u64, Settings)>,
     rejected: Option<Settings>,
+    apply_requested: bool,
     pub error: String,
     pub notice: String,
 }
@@ -81,6 +82,7 @@ impl Default for Sync {
             generation: 0,
             requested: None,
             rejected: None,
+            apply_requested: false,
             error: String::new(),
             notice: String::new(),
         }
@@ -149,10 +151,11 @@ impl Sync {
                 self.commit(candidate, history, now, pointer_down, actions);
             }
             Ok(()) => {} // The draft moved on; the newer edit will be requested.
-            Err(error) => {
+            Err(error) if candidate == self.draft => {
                 self.error = error;
                 self.rejected = Some(candidate);
             }
+            Err(_) => {}
         }
     }
 
@@ -202,6 +205,11 @@ impl Sync {
         self.error.clear();
     }
 
+    /// Optional shortcut for the same validated automatic submission path.
+    pub fn request_apply(&mut self) {
+        self.apply_requested = true;
+    }
+
     /// Call last in every frame, after the pages edited `draft`.
     #[allow(clippy::too_many_arguments)]
     pub fn end_frame(
@@ -214,6 +222,7 @@ impl Sync {
         history: &mut OperationHistory,
         actions: &mut Actions,
     ) {
+        let apply_requested = std::mem::take(&mut self.apply_requested);
         if let Some((_, at)) = &self.last_commit
             && now - at > COMMIT_TIMEOUT_SECONDS
         {
@@ -255,7 +264,9 @@ impl Sync {
                     .as_ref()
                     .is_some_and(|(_, s)| *s == self.draft);
                 let failed = self.rejected.as_ref() == Some(&self.draft);
-                if settled && !already && !failed {
+                if (settled || apply_requested) && !already && (!failed || apply_requested) {
+                    self.error.clear();
+                    self.rejected = None;
                     self.generation += 1;
                     self.requested = Some((self.generation, self.draft.clone()));
                     validator.request(self.generation, self.draft.clone(), spec);
@@ -410,6 +421,22 @@ mod tests {
         assert_eq!(rig.host.network.lines, DelayLines::Four);
         assert!(rig.history.can_undo());
         assert_eq!(rig.sync.phase(false), Phase::Active);
+    }
+
+    #[test]
+    fn apply_now_bypasses_settle_but_not_validation() {
+        let mut rig = Rig::new();
+        rig.sync.request_apply();
+        rig.frame(true, |d| d.pre_delay_ms = 25.0);
+        assert_eq!(rig.sync.phase(false), Phase::Validating);
+        rig.settle();
+        assert_eq!(rig.host.pre_delay_ms, 25.0);
+        rig.sync.request_apply();
+        rig.frame(true, |d| d.decay.seconds = 500.0);
+        rig.settle();
+        assert_eq!(rig.sync.phase(false), Phase::Rejected);
+        assert_eq!(rig.host.pre_delay_ms, 25.0);
+        assert_ne!(rig.host.decay.seconds, 500.0);
     }
 
     #[test]

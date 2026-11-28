@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Performance表示
-Performance SHALL Current/Peak/Mean/P99、Overloads、Active FX、Chain memory、Static compensation、Faultを整理して表示し、計測中はGUIが取得した負荷の履歴を描画する。取得経路のない総グラフメモリ・個別モジュール測定・遷移状態は未接続と表示する。
+Performance SHALL Current/Peak/Mean/P99、Overloads、Active FX、Chain memory、Static compensation、Faultを整理して表示し、計測中はGUIが取得した負荷の履歴を描画する。取得経路のない総グラフメモリ・ライブ個別モジュール測定は未接続と表示する。旧残響保持・グラフクロスフェード・ラインFXクロスフェード・IdleをDSP状態から表示する。選択チェーンの独立ステレオFX負荷を明示操作で計測し、実時間経路の負荷と区別する。
 
 #### Scenario: 計測オフ
 - **WHEN** 計測を無効にしている
 - **THEN** 負荷値と履歴は表示されず、計測が無効であることが示される
+
+#### Scenario: 独立FX負荷測定
+- **WHEN** 選択チェーンのベンチマークを開始する
+- **THEN** 音声コールバック外の独立インスタンスで各スロットを測り、1ステレオインスタンスの負荷とメモリを表示し、設定変更後の結果を旧測定と明示する
 
 ### Requirement: Settings表示
 Settings SHALL GUIスケール、品質方針、IR資源制限、ホスト情報（サンプルレート、最大ブロック長、バス）、プリセット保存先を表示・変更でき、開発者向け詳細は折りたたみ表示とする。過負荷による自動ライン数削減やFX無効化を行わない方針を維持する。
@@ -24,3 +28,14 @@ Modulation SHALL 実装済みの共通ソース、変調先、個別深さ、Byp
 #### Scenario: 未割当の変調先
 - **WHEN** 対応する外部FXが割り当てられていない又はBypassされている
 - **THEN** 当該変調先を休止と表示し、未実装の帰還変調を操作可能に見せない
+
+### Requirement: 実時間メーターと変調モニター
+エディター SHALL 入力とBypass合成後の出力のステレオピークdBFSを表示し、無音・非アクティブ状態を区別する。Modulationは受理済み構成と一致する場合に使用中の実時間ソース値（Master Depth適用前）を表示する。観測は音声スレッドでの確保・ロック・I/Oを追加しない。
+
+#### Scenario: 変調中の設定変更
+- **WHEN** 編集中又はグラフ準備・遷移中にソース構成が変化する
+- **THEN** 古いソース値を新しい割当の値と表示しない
+
+#### Scenario: 無音と停止
+- **WHEN** 音声が無音又はホストが非アクティブである
+- **THEN** ピーク包絡が十分に減衰した無音は負の無限大dBFS、非アクティブは値なしで表示する

@@ -17,6 +17,7 @@ pub enum Scope {
     Spatial,
     Hybrid,
     Modulation,
+    Ir,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -30,6 +31,7 @@ enum Payload {
     Spatial(Box<SpatialConfig>),
     Hybrid(Option<std::sync::Arc<reverb_hybrid::preview::PreviewConfig>>),
     Modulation(ModulationConfig),
+    Ir(Box<[Option<reverb_hybrid::preview::PreviewSlot>; 2]>),
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -75,6 +77,13 @@ impl Preset {
             Scope::Decay => Payload::Decay(settings.decay.clone()),
             Scope::Spatial => Payload::Spatial(Box::new(settings.spatial.clone())),
             Scope::Modulation => Payload::Modulation(settings.modulation.clone()),
+            Scope::Ir => {
+                let config = settings.hybrid.as_ref().ok_or("No applied hybrid IR")?;
+                if !config.embed_in_state {
+                    return Err("Enable IR embedding before saving an IR preset".into());
+                }
+                Payload::Ir(Box::new(config.slots.clone()))
+            }
             Scope::Hybrid => {
                 if settings.hybrid.as_ref().is_some_and(|c| !c.embed_in_state) {
                     return Err(
@@ -100,6 +109,7 @@ impl Preset {
             Payload::Spatial(_) => Scope::Spatial,
             Payload::Hybrid(_) => Scope::Hybrid,
             Payload::Modulation(_) => Scope::Modulation,
+            Payload::Ir(_) => Scope::Ir,
         }
     }
     pub fn to_json(&self) -> Result<String, String> {
@@ -145,6 +155,13 @@ impl Preset {
             Payload::Spatial(v) => next.spatial = v.as_ref().clone(),
             Payload::Hybrid(v) => next.hybrid = v.clone(),
             Payload::Modulation(v) => next.modulation = v.clone(),
+            Payload::Ir(slots) => {
+                let config = next
+                    .hybrid
+                    .as_mut()
+                    .ok_or("Apply a Hybrid route before loading an IR preset")?;
+                std::sync::Arc::make_mut(config).slots = slots.as_ref().clone();
+            }
         }
         drop(next.prepare(spec)?);
         Ok(next)

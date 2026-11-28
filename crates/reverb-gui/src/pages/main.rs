@@ -15,6 +15,15 @@ pub(crate) fn draw(
     snapshot: &Snapshot<'_>,
     actions: &mut Actions,
 ) {
+    egui::CollapsingHeader::new("Offline RT60 / response measurement")
+        .default_open(model.diagnostics.busy() || model.diagnostics.response.is_some())
+        .show(ui, |ui| {
+            super::diagnostics::response_controls(ui, model, snapshot)
+        });
+    let measured = model.diagnostics.response.as_ref().filter(|report| {
+        report.seconds == model.diagnostics.seconds
+            && report.matches(&model.sync.draft, snapshot.spec, snapshot.modulation_depth)
+    });
     let rate = snapshot.spec.sample_rate();
     let draft = &mut model.sync.draft;
     let selected = &mut model.selection.decay_point;
@@ -33,7 +42,7 @@ pub(crate) fn draw(
                 .color(palette::TEXT_DIM),
             );
         });
-        decay_curve::show(ui, &mut draft.decay, rate, selected, 280.0);
+        decay_curve::show(ui, &mut draft.decay, rate, selected, 280.0, measured.map(|r| r.bands.as_slice()));
         ui.horizontal_wrapped(|ui| {
             let add = ui.add_enabled(
                 draft.decay.points.len() < MAX_DECAY_POINTS,
@@ -54,7 +63,7 @@ pub(crate) fn draw(
             }
             theme::note(
                 ui,
-                "Target RT60 from the decay settings. Measured RT60 is not shown and may differ.",
+                "Green: target RT60. Blue segments: offline band estimates when available, not a continuous measured curve.",
             );
         });
     });

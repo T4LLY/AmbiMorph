@@ -32,6 +32,10 @@ pub struct Telemetry {
     pub freeze_status: AtomicU32,
     pub measure: AtomicBool,
     pub hybrid_active: AtomicBool,
+    pub(crate) meters: crate::meters::Meters,
+    pub transition_stage: AtomicU32,
+    pub modulation_values: [AtomicU32; reverb_engine::modulation::MAX_SOURCES],
+    pub modulation_mask: AtomicU32,
 }
 
 const LOAD_WINDOW: usize = 128;

@@ -196,7 +196,7 @@ impl WetTransition {
         self.active.path.faulted()
     }
     pub(crate) fn active_modules(&self) -> usize {
-        self.active.path.active_modules()
+        self.active.path.active_modules() + self.active.fx.active_modules()
     }
     pub(crate) fn freeze_active(&self) -> bool {
         self.active.path.freeze_active()
@@ -219,6 +219,22 @@ impl WetTransition {
         }
         self.pristine = false;
         self.active.path.set_freeze(settings)
+    }
+    pub(crate) fn source_values(&self) -> [Option<f32>; crate::modulation::MAX_SOURCES] {
+        self.active.modulation.as_ref().map_or(
+            [None; crate::modulation::MAX_SOURCES],
+            Modulator::source_values,
+        )
+    }
+    /// 0 idle, 1 old graph held, 2 graph fading, 3 line chain fading.
+    pub(crate) fn transition_stage(&self) -> u32 {
+        if self.remaining != 0 {
+            if self.elapsed < self.hold { 1 } else { 2 }
+        } else if self.active.path.chain_transition_active() {
+            3
+        } else {
+            0
+        }
     }
     pub(crate) fn occupied(&self) -> bool {
         self.old.is_some()

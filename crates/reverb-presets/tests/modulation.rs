@@ -125,3 +125,22 @@ fn native_stereo_parameter_routes_change_audio() {
     }
     assert!(differs);
 }
+
+#[test]
+fn observed_modulation_values_do_not_change_processing() {
+    let settings = settings();
+    let mut observed = engine(&settings);
+    let mut baseline = engine(&settings);
+    let mut has_value = false;
+    for _ in 0..4096 {
+        assert_eq!(
+            observed.process_frame(0.4, -0.2),
+            baseline.process_frame(0.4, -0.2)
+        );
+        let values = observed.modulation_source_values();
+        has_value |= values[0].is_some_and(|v| v > 0.0);
+        assert!(values[1..].iter().all(Option::is_none));
+        assert_eq!(observed.transition_stage(), 0);
+    }
+    assert!(has_value);
+}

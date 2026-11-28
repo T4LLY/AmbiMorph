@@ -1,4 +1,5 @@
 mod editor;
+mod meters;
 mod parameters;
 mod runtime;
 
@@ -116,6 +117,9 @@ impl Plugin for AmbiMorph {
         self.telemetry.graph_pending.store(false, Relaxed);
         self.telemetry.hybrid_active.store(hybrid_active, Relaxed);
         self.telemetry.reset_load();
+        self.telemetry.meters.reset();
+        self.telemetry.transition_stage.store(0, Relaxed);
+        self.telemetry.modulation_mask.store(0, Relaxed);
         let Ok(runtime) =
             Runtime::start(spec, self.params.clone(), self.telemetry.clone(), settings)
         else {
@@ -142,6 +146,9 @@ impl Plugin for AmbiMorph {
             engine.set_output_gain_db(self.params.output_gain.value());
             engine.set_modulation_depth(self.params.modulation_depth.value());
             engine.reset();
+            self.telemetry.meters.reset();
+            self.telemetry.transition_stage.store(0, Relaxed);
+            self.telemetry.modulation_mask.store(0, Relaxed);
         }
     }
 
@@ -213,18 +220,37 @@ impl Plugin for AmbiMorph {
         let bypass = if self.params.bypass.value() { 1.0 } else { 0.0 };
         let step = 1.0 / (rate * 0.02);
         let mut frames = 0;
+        let mut peaks = [0.0_f32; 4];
         if let [left, right] = buffer.as_slice() {
             frames = left.len();
             for (l, r) in left.iter_mut().zip(right.iter_mut()) {
                 let dry = [*l, if self.mono { *l } else { *r }]
                     .map(|v| if v.is_finite() { v } else { 0.0 });
+                meters::peak_pair(&mut peaks[..2], dry);
                 let processed = engine.process_frame(*l, *r);
                 self.bypass_amount += (bypass - self.bypass_amount).clamp(-step, step);
                 [*l, *r] = std::array::from_fn(|i| {
                     processed[i] * (1.0 - self.bypass_amount) + dry[i] * self.bypass_amount
                 });
+                meters::peak_pair(&mut peaks[2..], [*l, *r]);
             }
         }
+        if frames != 0 {
+            self.telemetry.meters.record(peaks, frames, rate);
+            let mut mask = 0_u32;
+            for (i, value) in engine.modulation_source_values().into_iter().enumerate() {
+                if let Some(value) = value {
+                    self.telemetry.modulation_values[i].store(value.to_bits(), Relaxed);
+                    mask |= 1 << i;
+                }
+            }
+            self.telemetry
+                .modulation_mask
+                .store(mask, std::sync::atomic::Ordering::Release);
+        }
+        self.telemetry
+            .transition_stage
+            .store(engine.transition_stage(), Relaxed);
         self.telemetry
             .modules
             .store(engine.active_modules() as u32, Relaxed);

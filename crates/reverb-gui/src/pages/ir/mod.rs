@@ -19,6 +19,19 @@ pub(crate) use state::IrPage;
 
 pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapshot<'_>, now: f64) {
     let draft = model.sync.draft.clone();
+    if let Some(saved) = snapshot.settings.hybrid.as_ref() {
+        ui.horizontal_wrapped(|ui| {
+            if ui
+                .add_enabled(
+                    !snapshot.pending && !model.ir.busy(),
+                    egui::Button::new("Restore applied IR A/B (replaces editor drafts)"),
+                )
+                .clicked()
+            {
+                model.ir.restore_hybrid(saved);
+            }
+        });
+    }
     let page = &mut model.ir;
     page.poll();
     // Files dropped onto the editor window (when the host forwards them).

@@ -109,6 +109,14 @@ impl Reverb {
         self.modulation_depth = self.modulation_target;
     }
 
+    pub fn modulation_source_values(&self) -> [Option<f32>; crate::modulation::MAX_SOURCES] {
+        self.wet.source_values()
+    }
+
+    pub fn transition_stage(&self) -> u32 {
+        self.wet.transition_stage()
+    }
+
     pub fn compensation(&self) -> f32 {
         self.wet.compensation()
     }

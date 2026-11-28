@@ -71,6 +71,9 @@ fn frame(
         freeze_request: host.freeze,
         freeze_status: 0,
         measure: host.measure,
+        levels: [0.0; 4],
+        transition_stage: 0,
+        modulation_values: [None; reverb_engine::modulation::MAX_SOURCES],
     };
     let mut actions = None;
     let mut output = ctx.run_ui(input, |ui| actions = Some(model.draw(ui, &snapshot)));
@@ -183,6 +186,9 @@ fn structural_draft_edit_is_validated_and_applied_without_apply_button() {
         freeze_request: 0,
         freeze_status: 0,
         measure: false,
+        levels: [0.0; 4],
+        transition_stage: 0,
+        modulation_values: [None; reverb_engine::modulation::MAX_SOURCES],
     };
     model.undo(&snapshot, time, &mut actions);
     assert_eq!(actions.settings, Some(Settings::default()));

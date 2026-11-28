@@ -51,7 +51,7 @@ pub(crate) fn draw(
         egui::Grid::new("perf_dsp")
             .spacing([24.0, 6.0])
             .show(ui, |ui| {
-                ui.label("Active FX modules");
+                ui.label("Active FX instances (current graph)");
                 ui.label(snapshot.modules.to_string());
                 ui.end_row();
                 ui.label("Chain + IR buffer memory");
@@ -76,14 +76,23 @@ pub(crate) fn draw(
                     "● Idle"
                 });
                 ui.end_row();
+                ui.label("Audio transition");
+                ui.label(if snapshot.active {
+                    crate::widgets::meter::transition_name(snapshot.transition_stage)
+                } else {
+                    "Inactive"
+                });
+                ui.end_row();
             });
         theme::note(
             ui,
-            "Not connected yet: total graph memory, per-module profiling, transition state.",
+            "Total graph memory and live per-module profiling are not measured. Use the isolated FX benchmark below.",
         );
         theme::note(
             ui,
             "Quality is manual: overload never reduces the line count or disables effects.",
         );
     });
+    ui.add_space(8.0);
+    super::diagnostics::fx_benchmark(ui, &mut model.diagnostics, snapshot, model.selection.chain);
 }

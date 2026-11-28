@@ -346,6 +346,11 @@ impl Modulator {
         }
     }
 
+    /// Last control-tick source values, before route and master depth.
+    pub(crate) fn source_values(&self) -> [Option<f32>; MAX_SOURCES] {
+        std::array::from_fn(|i| self.sources.get(i).filter(|s| s.used).map(|s| s.value))
+    }
+
     pub(crate) fn memory_bytes(&self) -> usize {
         std::mem::size_of::<Self>()
             + self.sources.capacity() * std::mem::size_of::<ActiveSource>()

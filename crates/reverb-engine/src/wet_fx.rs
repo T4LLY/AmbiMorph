@@ -196,6 +196,10 @@ impl WetFx {
             .sum()
     }
 
+    pub(crate) fn active_modules(&self) -> usize {
+        self.pre.slots.len() + self.post.slots.len() + self.parallel.slots.len()
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.pre.slots.is_empty() && self.post.slots.is_empty() && self.parallel.slots.is_empty()
     }

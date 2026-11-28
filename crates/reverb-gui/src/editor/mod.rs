@@ -45,6 +45,9 @@ pub struct Snapshot<'a> {
     pub freeze_request: u32,
     pub freeze_status: u32,
     pub measure: bool,
+    pub levels: [f32; 4],
+    pub transition_stage: u32,
+    pub modulation_values: [Option<f32>; reverb_engine::modulation::MAX_SOURCES],
 }
 
 pub struct EditorModel {
@@ -58,6 +61,7 @@ pub struct EditorModel {
     pub(crate) presets: pages::presets::PresetPage,
     pub(crate) effects: pages::effects::EffectsPage,
     pub(crate) load: LoadHistory,
+    pub(crate) diagnostics: crate::controllers::diagnostics::Diagnostics,
     pub(crate) route_view: Route,
     pub(crate) hybrid: pages::hybrid::Form,
     pub(crate) host_gesture: Option<HostParam>,
@@ -89,6 +93,7 @@ impl EditorModel {
             presets,
             effects: pages::effects::EffectsPage::default(),
             load: LoadHistory::default(),
+            diagnostics: crate::controllers::diagnostics::Diagnostics::default(),
             route_view: Route::FdnOnly,
             hybrid: pages::hybrid::Form::default(),
             host_gesture: None,
@@ -119,6 +124,7 @@ impl EditorModel {
             pointer_down,
             &mut actions,
         );
+        self.diagnostics.poll();
         if snapshot.measure {
             self.load.sample(now, snapshot.load);
         }
@@ -172,7 +178,11 @@ impl EditorModel {
             &mut self.history,
             &mut actions,
         );
-        if self.validator.busy() || self.ir.busy() || self.sync.has_local_edits() {
+        if self.validator.busy()
+            || self.ir.busy()
+            || self.diagnostics.busy()
+            || self.sync.has_local_edits()
+        {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
         actions

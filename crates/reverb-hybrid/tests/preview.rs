@@ -474,3 +474,35 @@ fn measured_alignment_returns_bounded_time_and_level() {
         .is_err()
     );
 }
+
+#[test]
+fn ir_partial_preset_preserves_destination_policy_and_validates_limits() {
+    use reverb_presets::{Preset, Scope};
+    let spec = spec(BusLayout::StereoToStereo);
+    let mut source = Settings::default();
+    let mut c = config(OuterRoute::IrOnly, IrRoute::AOnly);
+    source.hybrid = Some(Arc::new(c.clone()));
+    assert!(Preset::capture(&source, Scope::Ir, 0, 0).is_err());
+    c.embed_in_state = true;
+    c.max_embedded_bytes = Some(1024);
+    c.slots[0].as_mut().unwrap().gain = 0.75;
+    source.hybrid = Some(Arc::new(c));
+    let preset = Preset::capture(&source, Scope::Ir, 0, 0).unwrap();
+    let preset = Preset::from_json(&preset.to_json().unwrap()).unwrap();
+    assert_eq!(preset.scope(), Scope::Ir);
+    assert!(preset.apply(&Settings::default(), 0, 0, spec).is_err());
+    let mut destination = Settings::default();
+    let mut target = config(OuterRoute::Parallel, IrRoute::BOnly);
+    target.fdn_gain = 0.6;
+    destination.hybrid = Some(Arc::new(target.clone()));
+    destination.mix = 73.0;
+    target.slots = source.hybrid.as_ref().unwrap().slots.clone();
+    let next = preset.apply(&destination, 0, 0, spec).unwrap();
+    assert_eq!(next.hybrid, Some(Arc::new(target)));
+    assert_eq!(next.mix, 73.0);
+    assert_eq!(next.network, destination.network);
+    let invalid = Arc::make_mut(destination.hybrid.as_mut().unwrap());
+    invalid.embed_in_state = true;
+    invalid.max_embedded_bytes = Some(1);
+    assert!(preset.apply(&destination, 0, 0, spec).is_err());
+}

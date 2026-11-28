@@ -96,6 +96,11 @@ impl NiceEguiApp for ProductEditor {
         .expect("supported preview specification");
         let settings = self.params.graph.snapshot();
         let message = self.params.graph.message();
+        let accepted = self.params.graph.last_good();
+        let mask = self
+            .telemetry
+            .modulation_mask
+            .load(std::sync::atomic::Ordering::Acquire);
         let snapshot = Snapshot {
             settings: &settings,
             spec,
@@ -114,11 +119,17 @@ impl NiceEguiApp for ProductEditor {
             chain_bytes: self.telemetry.memory.load(Relaxed),
             compensation: f32::from_bits(self.telemetry.compensation.load(Relaxed)),
             fault: self.telemetry.fault.load(Relaxed),
-            pending: self.telemetry.graph_pending.load(Relaxed),
+            pending: self.telemetry.graph_pending.load(Relaxed) || (active && accepted != settings),
             hybrid_active: self.telemetry.hybrid_active.load(Relaxed),
             freeze_request: self.telemetry.freeze_request.load(Relaxed),
             freeze_status: self.telemetry.freeze_status.load(Relaxed),
             measure: self.telemetry.measure.load(Relaxed),
+            levels: self.telemetry.meters.read(),
+            transition_stage: self.telemetry.transition_stage.load(Relaxed),
+            modulation_values: std::array::from_fn(|i| {
+                (mask & (1 << i) != 0)
+                    .then(|| f32::from_bits(self.telemetry.modulation_values[i].load(Relaxed)))
+            }),
         };
         let actions = self.model.draw(ui, &snapshot);
         if let Some(next) = actions.settings

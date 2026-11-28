@@ -12,11 +12,15 @@ Mainのグラフ SHALL 対数周波数軸と対数RT60軸で既存の `target_se
 - **THEN** 点は追加されず、上限に達したことが表示される
 
 ### Requirement: 目標と実測の区別
-グラフ SHALL 表示が設定上の目標RT60であることを明示し、測定基盤が整うまで実測値を重ねない。
+グラフ SHALL 設定上の目標RT60と、明示操作で独立レンダリングしたWet応答から推定した帯域別RT60を区別する。帯域内の連続測定とは見せず、有限長・回帰条件・測定不能を明示し、設定や測定条件が変わった結果は重ねない。
 
 #### Scenario: 未計測
-- **WHEN** Spectral Decayを表示する
+- **WHEN** 未計測のSpectral Decayを表示する
 - **THEN** 「Target RT60」と表示され、実測曲線は描画されない
+
+#### Scenario: オフライン帯域測定
+- **WHEN** ユーザーがWet応答を測定する
+- **THEN** 現行設定を独立インスタンスでレンダリングし、帯域別RT60と回帰品質、応答長、末尾エネルギーを表示する。測定不能帯域は欠損のまま表示し、設定変更時は再測定を促す
 
 ### Requirement: 初期反射とFreezeの保持
 Main SHALL Early Reflections（Off/Multi-tap/Geometric）、Late send、Wet input gain、Freeze（Off/Static/Dynamic）を保持し、Freeze拒否と遷移待ちを状態表示に統合する。

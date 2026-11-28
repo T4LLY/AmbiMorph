@@ -39,6 +39,11 @@ pub(crate) fn draw(
         }
         theme::note(ui, "Master depth is a DAW automation parameter. Matrix and seeds are stored in Full / Modulation presets and project state. All sources free-run while the host is stopped; missing or out-of-range tempo uses the Hz setting.");
     });
+    let show_live = snapshot.active
+        && !snapshot.pending
+        && snapshot.transition_stage == 0
+        && model.sync.draft.modulation == snapshot.settings.modulation
+        && model.sync.draft.chains == snapshot.settings.chains;
     let draft = &mut model.sync.draft;
     let mut targets = vec![Target::WetInput, Target::WetOutput, Target::WetWidth];
     for (path, assignment) in
@@ -111,6 +116,20 @@ pub(crate) fn draw(
                         "Idle"
                     });
                 });
+                if let Some(value) = snapshot
+                    .modulation_values
+                    .get(i)
+                    .copied()
+                    .flatten()
+                    .filter(|_| show_live)
+                {
+                    ui.add(
+                        egui::ProgressBar::new((value * 0.5 + 0.5).clamp(0.0, 1.0))
+                            .text(format!("Source {value:+.3} (before depth)")),
+                    );
+                } else {
+                    ui.label("Live value unavailable / idle");
+                }
                 ui.horizontal_wrapped(|ui| {
                     if source.waveform == Waveform::Envelope {
                         Field::new("Attack", &mut source.attack_seconds, 0.001..=10.0)

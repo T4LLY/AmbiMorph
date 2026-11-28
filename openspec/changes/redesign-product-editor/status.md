@@ -75,3 +75,20 @@ and an end-to-end structural edit → validation → commit → undo test.
   profiling and transition-state display await their data paths.
 - Editor insertion values (FX, IR steps, generators) and editing ranges are
   provisional, not approved sound-design defaults.
+
+## Phase 12 candidate (0.1.19)
+
+The historical statements above describe the original editor redesign, not
+current feature availability. Phase 12 adds live peak meters, control-tick
+modulation observations, actual graph/line transition state, an isolated
+wet-response RT60/energy diagnostic, an isolated per-slot stereo benchmark,
+and explicit IR A/B partial preset capture/apply/restore. The last-good
+configuration is checked before displaying modulation values. Existing IR
+embedding and resource validation remain mandatory; older preset payloads
+remain readable. New IR payloads require this version or later. Diagnostics
+run on independent instances and do not change the active graph. The test
+response length and benchmark signal are diagnostic choices, not release
+quality thresholds. Factory audition values are unchanged pending listening
+and measurement; no new release approval is implied. Live per-module timing,
+DAW validation and final sound-quality approval remain outstanding. Rust and
+OpenSpec execution are pending on the target environment.

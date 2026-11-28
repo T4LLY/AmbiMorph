@@ -73,6 +73,20 @@ pub(crate) fn header(
     macros(model, ui, snapshot, actions);
     ui.add_space(4.0);
     ui.horizontal_wrapped(|ui| {
+        crate::widgets::meter::show(
+            ui,
+            "Input peak",
+            [snapshot.levels[0], snapshot.levels[1]],
+            snapshot.active,
+        );
+        crate::widgets::meter::show(
+            ui,
+            "Output peak",
+            [snapshot.levels[2], snapshot.levels[3]],
+            snapshot.active,
+        );
+    });
+    ui.horizontal_wrapped(|ui| {
         for (page, label) in Page::ALL {
             let selected = model.page == page;
             let text = RichText::new(label).color(if selected {
@@ -217,6 +231,12 @@ pub(crate) fn status_bar(model: &mut EditorModel, ui: &mut egui::Ui, snapshot: &
             ui.separator();
             ui.label(RichText::new("❄ Freeze").color(palette::SECONDARY))
                 .on_hover_text("Queued graph changes wait until Freeze is released");
+        }
+        if snapshot.active && snapshot.transition_stage != 0 {
+            ui.separator();
+            ui.label(crate::widgets::meter::transition_name(
+                snapshot.transition_stage,
+            ));
         }
         ui.separator();
         if snapshot.measure {

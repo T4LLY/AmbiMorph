@@ -4,6 +4,7 @@ pub(crate) mod decay_curve;
 pub(crate) mod delay_lines;
 pub(crate) mod knob;
 pub(crate) mod load_history;
+pub(crate) mod meter;
 pub(crate) mod parameter_field;
 pub(crate) mod routing;
 pub(crate) mod spatial_pad;

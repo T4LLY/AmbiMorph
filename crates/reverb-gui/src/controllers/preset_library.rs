@@ -36,7 +36,8 @@ pub(crate) fn scope_name(scope: Scope) -> &'static str {
         Scope::Module => "Module",
         Scope::Decay => "Decay",
         Scope::Spatial => "Spatial",
-        Scope::Hybrid => "Hybrid / IR",
+        Scope::Hybrid => "Hybrid",
+        Scope::Ir => "IR A/B",
         Scope::Modulation => "Modulation",
     }
 }

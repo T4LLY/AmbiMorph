@@ -66,7 +66,7 @@ impl Default for PresetPage {
     }
 }
 
-pub(super) const SCOPES: [Scope; 8] = [
+pub(super) const SCOPES: [Scope; 9] = [
     Scope::Full,
     Scope::Network,
     Scope::Chain,
@@ -74,6 +74,7 @@ pub(super) const SCOPES: [Scope; 8] = [
     Scope::Decay,
     Scope::Spatial,
     Scope::Hybrid,
+    Scope::Ir,
     Scope::Modulation,
 ];
 
@@ -106,6 +107,7 @@ pub(crate) fn target_text(
         Scope::Decay => "Replaces the Spectral Decay curve only".into(),
         Scope::Spatial => "Replaces spatial coefficients and width only".into(),
         Scope::Hybrid => "Replaces hybrid routing and embedded IR A/B only".into(),
+        Scope::Ir => "Replaces applied IR A/B assets, mapping, gain and edit provenance only. Requires an applied Hybrid route; preserves its routing, limits and embedding policy.".into(),
         Scope::Modulation => "Replaces shared modulation sources and routes only (host master depth unchanged)".into(),
     }
 }

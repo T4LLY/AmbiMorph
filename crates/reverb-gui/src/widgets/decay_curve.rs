@@ -66,6 +66,7 @@ pub(crate) fn show(
     rate: f32,
     selected: &mut Option<usize>,
     height: f32,
+    measured: Option<&[reverb_ir::offline::BandMeasurement]>,
 ) -> bool {
     let before = curve.clone();
     let width = ui.available_width().max(240.0);
@@ -106,6 +107,22 @@ pub(crate) fn show(
             FontId::proportional(13.0),
             palette::ERROR,
         );
+    }
+
+    if let Some(bands) = measured {
+        let bounds = [F_MIN, 250.0, 2000.0, 8000.0, max_hz(rate)];
+        for (band, edge) in bands.iter().zip(bounds.windows(2)) {
+            if let Some(seconds) = band
+                .rt60_seconds
+                .filter(|s| (f64::from(S_MIN)..=f64::from(S_MAX)).contains(s))
+            {
+                let y = axes.y(seconds as f32);
+                painter.line_segment(
+                    [pos2(axes.x(edge[0]), y), pos2(axes.x(edge[1]), y)],
+                    Stroke::new(3.0, palette::SECONDARY),
+                );
+            }
+        }
     }
 
     // Handles are registered after the background so they win hit tests.

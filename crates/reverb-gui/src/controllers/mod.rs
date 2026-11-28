@@ -1,5 +1,6 @@
 //! Editor-side controllers: worker threads, history, files and preferences.
 //! None of these run in, or block, the audio callback.
+pub(crate) mod diagnostics;
 pub(crate) mod file_dialog;
 pub(crate) mod graph;
 pub(crate) mod history;

@@ -33,24 +33,6 @@ impl Route {
             Self::ErTail => "ER / Tail",
         }
     }
-    pub fn structure(self) -> &'static str {
-        match self {
-            Self::FdnOnly => "Algorithmic FDN alone",
-            Self::IrOnly => "Convolution alone",
-            Self::Parallel => "FDN and IR generated independently, mixed in the wet path",
-            Self::IrThenFdn => "IR wet output feeds the FDN (serial A)",
-            Self::FdnThenIr => "FDN wet output feeds the IR (serial B)",
-            Self::ErTail => "Early IR and late FDN share the response",
-        }
-    }
-    /// Freeze policy for the session audition candidate.
-    pub fn freeze(self) -> &'static str {
-        match self {
-            Self::FdnOnly => "Existing Static / Dynamic Freeze",
-            Self::IrOnly => "Freeze unavailable: IR is finite",
-            _ => "Optional FDN Freeze; the IR is not frozen. Enable in Hybrid settings.",
-        }
-    }
 }
 
 struct Node {
@@ -210,11 +192,4 @@ pub(crate) fn show(ui: &mut egui::Ui, route: Route, height: f32) {
             palette::TEXT,
         );
     }
-    painter.text(
-        rect.left_bottom() + vec2(8.0, -6.0),
-        Align2::LEFT_BOTTOM,
-        "Wet-path schematic: common Dry, gains and delay compensation omitted",
-        FontId::proportional(11.0),
-        palette::TEXT_DIM,
-    );
 }

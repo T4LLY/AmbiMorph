@@ -1,7 +1,22 @@
 //! Convolution route controls and advanced preparation settings.
 use super::*;
 use crate::theme;
-use crate::widgets::{Knob, Scale, routing};
+use crate::widgets::{Knob, Scale, caption, routing, top_row};
+
+const IR_ROUTES: [(IrRoute, &str); 5] = [
+    (IrRoute::AOnly, "A"),
+    (IrRoute::BOnly, "B"),
+    (IrRoute::Parallel, "A + B"),
+    (IrRoute::AThenB, "A → B"),
+    (IrRoute::BThenA, "B → A"),
+];
+
+fn ir_route_label(route: Option<IrRoute>) -> &'static str {
+    IR_ROUTES
+        .iter()
+        .find(|(r, _)| Some(*r) == route)
+        .map_or("Select…", |(_, label)| label)
+}
 
 fn field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
     ui.vertical(|ui| {
@@ -23,49 +38,42 @@ pub(crate) fn draw_header(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: 
     }
     theme::card().show(ui, |ui| {
         theme::heading(ui, "Convolution / Hybrid");
-        ui.label(if snapshot.hybrid_active { "Last accepted graph: Hybrid" } else { "Last accepted graph: Algorithmic / FDN only" });
-        if let Some(saved) = snapshot.settings.hybrid.as_ref() {
-            ui.label(if saved.embed_in_state { "Requested state: embedded IR" } else { "Requested state: session only" });
-        }
-        ui.label(snapshot.message);
-        if snapshot.pending {
-            ui.label("Preparing or transitioning graph…");
-        }
         ui.horizontal_wrapped(|ui| {
             for route in Route::ALL {
                 ui.selectable_value(&mut model.route_view, route, route.label());
             }
         });
-        ui.checkbox(&mut model.hybrid.auto_apply, "Auto apply IR and routing");
-        theme::note(ui, "Load & audition, then edit. Preparation happens off the audio thread; the current graph stays active until the new graph is accepted.");
-        if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Apply live audition")).on_disabled_hover_text("Activate audio, release Freeze and let the pending transition finish first").clicked() {
-            apply_form(model);
-        }
+        ui.horizontal_wrapped(|ui| {
+            ui.checkbox(&mut model.hybrid.auto_apply, "Auto apply IR and routing");
+            if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Apply live audition")).on_disabled_hover_text("Activate audio, release Freeze and let the pending transition finish first").clicked() {
+                apply_form(model);
+            }
+        });
         if !model.hybrid.error.is_empty() {
             theme::error(ui, &model.hybrid.error);
         }
         routing::show(ui, model.route_view, 105.0);
-        theme::note(ui, model.route_view.structure());
-        theme::note(ui, model.route_view.freeze());
         ui.label("Added convolution latency: 0 samples (existing direct-head FFT candidate)");
         if model.route_view == Route::ErTail {
             theme::note(ui, "Manual ER/Tail trial: edit early IR window and FDN input delay; use Main/Decay for late tonal balance. Built-in FDN early reflections are skipped.");
-        }
-        if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Return to FDN only")).clicked() {
-            model.route_view = Route::FdnOnly;
-            apply_form(model);
         }
     });
 }
 
 pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapshot<'_>) {
     theme::card().show(ui, |ui| {
-        theme::heading(ui, "IR routing and balance");
+        theme::heading(ui, "IR routing");
         theme::note(ui, "Auto mapping uses both stereo inputs; four-channel WAVs assume LL, LR, RL, RR. Override if your file has a different order.");
-        ui.horizontal_wrapped(|ui| {
-            for (route, label) in [(IrRoute::AOnly,"A"),(IrRoute::BOnly,"B"),(IrRoute::Parallel,"A + B"),(IrRoute::AThenB,"A → B"),(IrRoute::BThenA,"B → A")] {
-                ui.selectable_value(&mut model.hybrid.ir_route, Some(route), label);
-            }
+        ui.horizontal(|ui| {
+            caption(ui, "A / B");
+            egui::ComboBox::from_id_salt("ir_route")
+                .width(96.0)
+                .selected_text(ir_route_label(model.hybrid.ir_route))
+                .show_ui(ui, |ui| {
+                    for (route, label) in IR_ROUTES {
+                        ui.selectable_value(&mut model.hybrid.ir_route, Some(route), label);
+                    }
+                });
         });
         for i in 0..2 {
             ui.horizontal_wrapped(|ui| {
@@ -107,9 +115,11 @@ pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot
                 field(ui, "FDN input delay (ms)", &mut f.tail_delay, "0 = no delay");
             });
             theme::note(ui, "A, B or A+B only. Start silences earlier taps without moving later taps; fade ends at ER end. FDN's own delay follows the added input delay. Automatic estimate is time/level only; match spectral decay separately.");
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 field(ui, "Onset threshold (dB)", &mut model.hybrid.onset_db, "negative dB");
                 field(ui, "Maximum FDN gain", &mut model.hybrid.maximum_gain, "positive linear gain");
+            });
+            ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(model.hybrid.alignment_job.is_none(), egui::Button::new("Measure ER/Tail alignment")).clicked() {
                     match start_alignment(model, snapshot.spec) {
                         Ok(job) => {
@@ -142,7 +152,7 @@ pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot
                 ui.selectable_value(&mut model.hybrid.partitions, plan.into(), name);
             }
         });
-        ui.horizontal_wrapped(|ui| {
+        top_row(ui, |ui| {
             let f = &mut model.hybrid;
             field(ui, "FFT partitions", &mut f.partitions, "e.g. 16,64,256");
             field(ui, "SRC radius", &mut f.radius, "e.g. 16");

@@ -113,7 +113,59 @@ fn column_widths(width: f32, gap: f32) -> Option<(f32, f32)> {
     Some((width - gap - right, right))
 }
 
+const SEED_WIDTH: f32 = 94.0;
+const GENERATOR_FIELD_WIDTH: f32 = 72.0;
+const DISTRIBUTION_WIDTH: f32 = 90.0;
+/// Narrowest the line-count / engine column may get before the generator
+/// controls drop below it instead of sitting to its right.
+const NETWORK_COLUMN_MIN: f32 = 400.0;
+
+/// Width of the generator row: Seed, four numeric fields and Distribution.
+fn generator_width(gap: f32) -> f32 {
+    SEED_WIDTH + 4.0 * GENERATOR_FIELD_WIDTH + DISTRIBUTION_WIDTH + 5.0 * gap
+}
+
+/// Left column width when the generator fits beside the network controls.
+fn controls_split(width: f32, gap: f32) -> Option<f32> {
+    let left = width - generator_width(gap) - 2.0 * gap;
+    (left >= NETWORK_COLUMN_MIN).then_some(left)
+}
+
 fn draw_controls(
+    ui: &mut egui::Ui,
+    draft: &mut reverb_presets::Settings,
+    error: &mut String,
+    rate: f32,
+) {
+    let gap = ui.spacing().item_spacing.x;
+    let Some(left) = controls_split(ui.available_width(), gap) else {
+        network_controls(ui, draft, error, rate);
+        generator_controls(ui, draft, error, rate);
+        return;
+    };
+    let right = generator_width(gap);
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(
+            egui::vec2(left, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(left);
+                network_controls(ui, draft, error, rate);
+            },
+        );
+        ui.add_space(gap);
+        ui.allocate_ui_with_layout(
+            egui::vec2(right, 0.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(right);
+                generator_controls(ui, draft, error, rate);
+            },
+        );
+    });
+}
+
+fn network_controls(
     ui: &mut egui::Ui,
     draft: &mut reverb_presets::Settings,
     error: &mut String,
@@ -160,10 +212,19 @@ fn draw_controls(
     });
     theme::note(ui, engine_note(draft.network.engine));
     dual_tank_controls(ui, &mut draft.network, rate);
-    ui.horizontal_wrapped(|ui| {
+}
+
+/// Auto-length generator: seed, distribution shape and regeneration.
+fn generator_controls(
+    ui: &mut egui::Ui,
+    draft: &mut reverb_presets::Settings,
+    error: &mut String,
+    rate: f32,
+) {
+    top_row(ui, |ui| {
         Field::new("Seed", &mut draft.network.delays.seed, 0..=u64::MAX)
             .speed(1.0)
-            .width(94.0)
+            .width(SEED_WIDTH)
             .tooltip("Generator seed for Auto lengths, reflections and scattering")
             .show(ui);
         Field::new("Size", &mut draft.network.delays.size, 0.1..=10.0)
@@ -171,18 +232,18 @@ fn draw_controls(
             .speed(0.01)
             .decimals(2)
             .default_value(ScalarId::Size.spec().default)
-            .width(72.0)
+            .width(GENERATOR_FIELD_WIDTH)
             .show(ui);
         Field::new("Center", &mut draft.network.delays.center_ms, 1.0..=1000.0)
             .unit("ms")
             .speed(0.2)
             .decimals(1)
-            .width(72.0)
+            .width(GENERATOR_FIELD_WIDTH)
             .show(ui);
         Field::new("Spread", &mut draft.network.delays.spread, 0.0..=1.0)
             .speed(0.005)
             .decimals(3)
-            .width(72.0)
+            .width(GENERATOR_FIELD_WIDTH)
             .show(ui);
         Field::new(
             "Regularity",
@@ -191,10 +252,10 @@ fn draw_controls(
         )
         .speed(0.005)
         .decimals(3)
-        .width(72.0)
+        .width(GENERATOR_FIELD_WIDTH)
         .show(ui);
         ui.allocate_ui_with_layout(
-            egui::vec2(90.0, 0.0),
+            egui::vec2(DISTRIBUTION_WIDTH, 0.0),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
                 caption(ui, "Distribution");
@@ -476,6 +537,17 @@ mod tests {
             assert!(left >= 400.0 && (310.0..=370.0).contains(&right));
             assert!((left + right + 8.0 - width).abs() < 0.01);
         }
+    }
+
+    #[test]
+    fn generator_sits_beside_network_controls_when_it_fits() {
+        let gap = 8.0;
+        let needed = NETWORK_COLUMN_MIN + generator_width(gap) + 2.0 * gap;
+        assert!(controls_split(needed - 1.0, gap).is_none());
+        let left = controls_split(needed, gap).unwrap();
+        assert!((left - NETWORK_COLUMN_MIN).abs() < 0.01);
+        let left = controls_split(1040.0, gap).unwrap();
+        assert!((left + generator_width(gap) + 2.0 * gap - 1040.0).abs() < 0.01);
     }
 
     #[test]

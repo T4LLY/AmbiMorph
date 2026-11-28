@@ -65,85 +65,87 @@ pub(crate) fn draw(
                 ui,
                 "Green: target RT60. Blue segments: offline band estimates when available, not a continuous measured curve.",
             );
-        });
-    });
-    ui.add_space(8.0);
-    theme::card().show(ui, |ui| {
-        match *selected {
-            Some(i) => {
-                theme::heading(ui, &format!("Selected point {:02}", i + 1));
-                let base = draft.decay.seconds;
-                let point = &mut draft.decay.points[i];
-                let mut remove = false;
-                ui.horizontal_wrapped(|ui| {
-                    ui.vertical(|ui| {
-                        caption(ui, "Shape");
-                        egui::ComboBox::from_id_salt("decay_shape")
-                            .width(120.0)
-                            .selected_text(shape_name(point.shape))
-                            .show_ui(ui, |ui| {
-                                for shape in [Shape::Bell, Shape::LowShelf, Shape::HighShelf] {
-                                    ui.selectable_value(&mut point.shape, shape, shape_name(shape));
-                                }
-                            });
-                    });
-                    Field::new("Frequency", &mut point.frequency, 20.0..=max_hz(rate))
-                        .unit("Hz")
-                        .speed(5.0)
-                        .decimals(1)
-                        .show(ui);
-                    Field::new("Decay ratio", &mut point.ratio, 0.01..=10.0)
-                        .unit("×")
-                        .speed(0.005)
-                        .decimals(3)
-                        .default_value(ScalarId::DecayRatio.spec().default)
-                        .tooltip("Band target = base Decay × ratio")
-                        .show(ui);
-                    Field::new("Q", &mut point.q, 0.1..=20.0)
-                        .speed(0.01)
-                        .decimals(3)
-                        .default_value(ScalarId::EqQ.spec().default)
-                        .show(ui);
-                    ui.vertical(|ui| {
-                        caption(ui, "Band target");
-                        ui.label(format!("{:.2} s", (base * point.ratio).min(120.0)));
-                    });
-                    ui.vertical(|ui| {
-                        caption(ui, "State");
-                        ui.checkbox(&mut point.bypass, "Bypass");
-                    });
-                    ui.vertical(|ui| {
-                        caption(ui, " ");
-                        remove = ui.button("Remove point").clicked();
-                    });
-                });
-                if remove {
-                    draft.decay.points.remove(i);
-                    *selected = None;
-                }
-            }
-            None => {
-                theme::heading(ui, "Decay points");
+            if selected.is_none() {
                 theme::note(
                     ui,
                     "Select a point on the graph to edit it numerically. Double-click the graph to add a point; drag to move; wheel changes Q; right-click for shape, bypass and delete.",
                 );
             }
-        }
+        });
     });
+    if let Some(i) = *selected {
+        ui.add_space(8.0);
+        theme::card().show(ui, |ui| {
+            theme::heading(ui, &format!("Selected point {:02}", i + 1));
+            let base = draft.decay.seconds;
+            let point = &mut draft.decay.points[i];
+            let mut remove = false;
+            ui.horizontal_wrapped(|ui| {
+                ui.vertical(|ui| {
+                    caption(ui, "Shape");
+                    egui::ComboBox::from_id_salt("decay_shape")
+                        .width(120.0)
+                        .selected_text(shape_name(point.shape))
+                        .show_ui(ui, |ui| {
+                            for shape in [Shape::Bell, Shape::LowShelf, Shape::HighShelf] {
+                                ui.selectable_value(&mut point.shape, shape, shape_name(shape));
+                            }
+                        });
+                });
+                Field::new("Frequency", &mut point.frequency, 20.0..=max_hz(rate))
+                    .unit("Hz")
+                    .speed(5.0)
+                    .decimals(1)
+                    .show(ui);
+                Field::new("Decay ratio", &mut point.ratio, 0.01..=10.0)
+                    .unit("×")
+                    .speed(0.005)
+                    .decimals(3)
+                    .default_value(ScalarId::DecayRatio.spec().default)
+                    .tooltip("Band target = base Decay × ratio")
+                    .show(ui);
+                Field::new("Q", &mut point.q, 0.1..=20.0)
+                    .speed(0.01)
+                    .decimals(3)
+                    .default_value(ScalarId::EqQ.spec().default)
+                    .show(ui);
+                ui.vertical(|ui| {
+                    caption(ui, "Band target");
+                    ui.label(format!("{:.2} s", (base * point.ratio).min(120.0)));
+                });
+                ui.vertical(|ui| {
+                    caption(ui, "State");
+                    ui.checkbox(&mut point.bypass, "Bypass");
+                });
+                ui.vertical(|ui| {
+                    caption(ui, " ");
+                    remove = ui.button("Remove point").clicked();
+                });
+            });
+            if remove {
+                draft.decay.points.remove(i);
+                *selected = None;
+            }
+        });
+    }
     ui.add_space(8.0);
     ui.columns_const(|[left, right]| {
         theme::card().show(left, |ui| {
-            theme::heading(ui, "Early Reflections");
-            ui.horizontal(|ui| {
-                for (mode, label) in [
-                    (Reflections::Off, "Off"),
-                    (Reflections::MultiTap, "Multi-tap"),
-                    (Reflections::Geometric, "Geometric"),
-                ] {
-                    ui.selectable_value(&mut draft.reflections, mode, label);
-                }
-            });
+            egui::Sides::new().shrink_left().show(
+                ui,
+                |ui| theme::heading(ui, "Early Reflections"),
+                |ui| {
+                    ui.horizontal(|ui| {
+                        for (mode, label) in [
+                            (Reflections::Off, "Off"),
+                            (Reflections::MultiTap, "Multi-tap"),
+                            (Reflections::Geometric, "Geometric"),
+                        ] {
+                            ui.selectable_value(&mut draft.reflections, mode, label);
+                        }
+                    });
+                },
+            );
             theme::note(
                 ui,
                 match draft.reflections {
@@ -156,22 +158,32 @@ pub(crate) fn draw(
             );
         });
         theme::card().show(right, |ui| {
-            theme::heading(ui, "Reverb Engine");
-            ui.label(
-                RichText::new(format!(
-                    "FDN  /  {}  /  {} lines",
-                    crate::editor::layout::engine_name(draft.network.engine),
-                    draft.network.lines.count()
-                ))
-                .color(palette::TEXT_DIM),
+            egui::Sides::new().shrink_left().show(
+                ui,
+                |ui| theme::heading(ui, "Reverb Engine"),
+                |ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "FDN  /  {}  /  {} lines",
+                            crate::editor::layout::engine_name(draft.network.engine),
+                            draft.network.lines.count()
+                        ))
+                        .small()
+                        .color(palette::TEXT_DIM),
+                    );
+                },
             );
-            ui.vertical(|ui| {
-                caption(ui, "Freeze (experimental, live)");
-                ui.horizontal_wrapped(|ui| {
-                    ui.selectable_value(&mut actions.freeze, 0, "Off");
-                    ui.selectable_value(&mut actions.freeze, 1, "Static");
-                    ui.selectable_value(&mut actions.freeze, 2, "Dynamic");
-                });
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new("Freeze (experimental, live)")
+                        .small()
+                        .color(palette::TEXT_DIM),
+                )
+                .on_hover_cursor(egui::CursorIcon::Help)
+                .on_hover_text("Graph changes wait until Freeze is released.");
+                ui.selectable_value(&mut actions.freeze, 0, "Off");
+                ui.selectable_value(&mut actions.freeze, 1, "Static");
+                ui.selectable_value(&mut actions.freeze, 2, "Dynamic");
                 match snapshot.freeze_status {
                     3 => theme::error(ui, "Freeze rejected: incompatible configuration"),
                     1 | 2 if snapshot.pending => {
@@ -180,7 +192,7 @@ pub(crate) fn draw(
                     1 => theme::note(ui, "Static Freeze active"),
                     2 => theme::note(ui, "Dynamic Freeze active"),
                     _ if actions.freeze != 0 => theme::note(ui, "Waiting for Freeze transition…"),
-                    _ => theme::note(ui, "Graph changes wait until Freeze is released."),
+                    _ => {}
                 }
             });
         });

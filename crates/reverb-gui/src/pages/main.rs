@@ -137,24 +137,24 @@ pub(crate) fn draw(
                 |ui| theme::heading(ui, "Early Reflections"),
                 |ui| {
                     ui.horizontal(|ui| {
-                        for (mode, label) in [
-                            (Reflections::Off, "Off"),
-                            (Reflections::MultiTap, "Multi-tap"),
-                            (Reflections::Geometric, "Geometric"),
+                        // Right-to-left: listed in reverse so they read Off, Multi-tap, Geometric.
+                        for (mode, label, tip) in [
+                            (
+                                Reflections::Geometric,
+                                "Geometric",
+                                "Trial first-order 6 × 5 × 3 m audition room.",
+                            ),
+                            (
+                                Reflections::MultiTap,
+                                "Multi-tap",
+                                "Trial generator: 16 taps, 5–80 ms, seeded by the network seed.",
+                            ),
+                            (Reflections::Off, "Off", "No early reflection taps."),
                         ] {
-                            ui.selectable_value(&mut draft.reflections, mode, label);
+                            ui.selectable_value(&mut draft.reflections, mode, label)
+                                .on_hover_text(tip);
                         }
                     });
-                },
-            );
-            theme::note(
-                ui,
-                match draft.reflections {
-                    Reflections::Off => "No early reflection taps.",
-                    Reflections::MultiTap => {
-                        "Trial generator: 16 taps, 5–80 ms, seeded by the network seed."
-                    }
-                    Reflections::Geometric => "Trial first-order 6 × 5 × 3 m audition room.",
                 },
             );
         });
@@ -163,39 +163,35 @@ pub(crate) fn draw(
                 ui,
                 |ui| theme::heading(ui, "Reverb Engine"),
                 |ui| {
-                    ui.label(
-                        RichText::new(format!(
-                            "FDN  /  {}  /  {} lines",
-                            crate::editor::layout::engine_name(draft.network.engine),
-                            draft.network.lines.count()
-                        ))
-                        .small()
-                        .color(palette::TEXT_DIM),
-                    );
+                    ui.horizontal(|ui| {
+                        // Right-to-left: listed in reverse so they read Off, Static, Dynamic.
+                        for (value, label) in [(2, "Dynamic"), (1, "Static"), (0, "Off")] {
+                            ui.selectable_value(&mut actions.freeze, value, label)
+                                .on_hover_text(
+                                    "Freeze (experimental, live). Graph changes wait until Freeze is released.",
+                                );
+                        }
+                    });
                 },
             );
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    RichText::new("Freeze (experimental, live)")
-                        .small()
-                        .color(palette::TEXT_DIM),
-                )
-                .on_hover_cursor(egui::CursorIcon::Help)
-                .on_hover_text("Graph changes wait until Freeze is released.");
-                ui.selectable_value(&mut actions.freeze, 0, "Off");
-                ui.selectable_value(&mut actions.freeze, 1, "Static");
-                ui.selectable_value(&mut actions.freeze, 2, "Dynamic");
-                match snapshot.freeze_status {
-                    3 => theme::error(ui, "Freeze rejected: incompatible configuration"),
-                    1 | 2 if snapshot.pending => {
-                        theme::warning(ui, "Graph change queued until Freeze is released")
-                    }
-                    1 => theme::note(ui, "Static Freeze active"),
-                    2 => theme::note(ui, "Dynamic Freeze active"),
-                    _ if actions.freeze != 0 => theme::note(ui, "Waiting for Freeze transition…"),
-                    _ => {}
+            // Only transitions and problems get a line; the buttons show the request.
+            match snapshot.freeze_status {
+                3 => theme::error(ui, "Freeze rejected: incompatible configuration"),
+                1 | 2 if snapshot.pending => {
+                    theme::warning(ui, "Graph change queued until Freeze is released")
                 }
-            });
+                status @ (1 | 2) if status != actions.freeze => theme::note(
+                    ui,
+                    if status == 1 {
+                        "Static Freeze active"
+                    } else {
+                        "Dynamic Freeze active"
+                    },
+                ),
+                1 | 2 => {}
+                _ if actions.freeze != 0 => theme::note(ui, "Waiting for Freeze transition…"),
+                _ => {}
+            }
         });
     });
 }

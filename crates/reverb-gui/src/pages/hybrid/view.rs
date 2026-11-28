@@ -90,24 +90,8 @@ pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot
                     });
             });
         }
-        ui.horizontal_wrapped(|ui| {
-            gain_knob(ui, "IR A gain", &mut model.hybrid.slot_gain[0]);
-            gain_knob(ui, "IR B gain", &mut model.hybrid.slot_gain[1]);
-            if model.route_view != Route::IrOnly {
-                gain_knob(ui, "FDN gain", &mut model.hybrid.fdn_gain);
-            }
-            gain_knob(ui, "IR gain", &mut model.hybrid.ir_gain);
-            if model.route_view == Route::Parallel {
-                balance(ui, "IR share", &mut model.hybrid.fdn_gain, &mut model.hybrid.ir_gain);
-            }
-            if model.hybrid.ir_route == Some(IrRoute::Parallel) {
-                let [a, b] = &mut model.hybrid.slot_gain;
-                balance(ui, "IR B share", a, b);
-            }
-        });
-        theme::note(ui, "A/B blend and gain edits prepare a new graph after the gesture; not sample-accurate morph automation.");
         if model.route_view == Route::ErTail {
-            ui.horizontal_wrapped(|ui| {
+            top_row(ui, |ui| {
                 let f = &mut model.hybrid;
                 field(ui, "ER start (ms)", &mut f.er_start, "0 = retain direct");
                 field(ui, "ER end (ms)", &mut f.er_end, "exclusive end");
@@ -193,49 +177,134 @@ pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot
     });
 }
 
-fn gain_knob(ui: &mut egui::Ui, label: &str, value: &mut String) {
-    let Ok(linear) = value.parse::<f32>() else {
-        return;
-    };
-    if !linear.is_finite() || linear < 0.0 {
-        return;
-    }
-    let mut db = if linear == 0.0 {
-        -60.0
+/// The two hybrid knobs in the main macro row. Both are always shown; they
+/// are dimmed only when they cannot act (IR not loaded, or serial routing).
+///
+/// * A/B fade: 0 % = A only, 100 % = B only, between = A + B (constant power).
+/// * Conv mix: 0 % = FDN only, 100 % = IR only, between = Parallel (constant
+///   power). In ER/Tail it balances the early IR against the late FDN.
+///
+/// `loaded` tells whether IR A / IR B currently have a usable asset.
+pub(crate) fn macro_knobs(ui: &mut egui::Ui, form: &mut Form, route: &mut Route, loaded: [bool; 2]) {
+    let fade_routing = matches!(
+        form.ir_route,
+        None | Some(IrRoute::AOnly | IrRoute::BOnly | IrRoute::Parallel)
+    );
+    let fade_enabled = fade_routing && loaded[0] && loaded[1];
+    let fade_tip = if !fade_routing {
+        "Serial A → B / B → A routing: choose A, B or A + B on the Convolution page to fade."
+    } else if !fade_enabled {
+        "Load IR A and IR B on the Convolution page to fade between them."
     } else {
-        20.0 * linear.log10()
+        "0 % = IR A only, 100 % = IR B only; between plays both at constant power. Applied after the gesture."
     };
-    if Knob::new(label, &mut db, Scale::linear(-60.0, 12.0))
-        .unit("dB")
-        .default_value(Some(0.0))
+    let mut fade = ab_fade_percent(form);
+    if Knob::new("A/B fade", &mut fade, Scale::linear(0.0, 100.0))
+        .unit("%")
+        .decimals(0)
+        .enabled(fade_enabled)
+        .tooltip(fade_tip)
         .show(ui)
         .changed
     {
-        *value = if db <= -60.0 {
-            "0".into()
-        } else {
-            10.0_f32.powf(db / 20.0).to_string()
-        };
+        set_ab_fade(form, fade);
+    }
+
+    let selected_loaded = match form.ir_route {
+        Some(IrRoute::AOnly) => loaded[0],
+        Some(IrRoute::BOnly) => loaded[1],
+        Some(_) => loaded[0] && loaded[1],
+        None => false,
+    };
+    let serial = matches!(*route, Route::IrThenFdn | Route::FdnThenIr);
+    let mix_enabled = selected_loaded && !serial;
+    let mix_tip = if serial {
+        "IR → FDN / FDN → IR are serial: there is no FDN / IR balance. Choose another route on the Convolution page."
+    } else if !mix_enabled {
+        "Load the IR selected for A/B routing on the Convolution page."
+    } else if *route == Route::ErTail {
+        "Early IR against late FDN at constant power. Applied after the gesture."
+    } else {
+        "0 % = FDN only, 100 % = IR only; between runs both in parallel at constant power. Applied after the gesture."
+    };
+    let mut mix = conv_mix_percent(form, *route);
+    if Knob::new("Conv mix", &mut mix, Scale::linear(0.0, 100.0))
+        .unit("%")
+        .decimals(0)
+        .enabled(mix_enabled)
+        .tooltip(mix_tip)
+        .show(ui)
+        .changed
+    {
+        set_conv_mix(form, route, mix);
     }
 }
 
-fn balance(ui: &mut egui::Ui, label: &str, first: &mut String, second: &mut String) {
-    let (Ok(a), Ok(b)) = (first.parse::<f32>(), second.parse::<f32>()) else {
-        return;
-    };
-    if !a.is_finite() || !b.is_finite() || a < 0.0 || b < 0.0 {
-        return;
+fn linear(value: &str) -> f32 {
+    value
+        .trim()
+        .parse::<f32>()
+        .ok()
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(1.0)
+}
+
+/// Constant-power position (0..=100 %) of `second` against `first`.
+fn power_percent(first: &str, second: &str) -> f32 {
+    let (a, b) = (linear(first), linear(second));
+    if a == 0.0 && b == 0.0 {
+        return 50.0;
     }
-    let sum = a + b;
-    let mut percent = if sum > 0.0 { b / sum * 100.0 } else { 50.0 };
-    if Knob::new(label, &mut percent, Scale::linear(0.0, 100.0))
-        .unit("%")
-        .show(ui)
-        .changed
-    {
-        // Preserve combined linear gain; no hidden loudness normalization.
-        let total = if sum > 0.0 { sum } else { 1.0 };
-        *second = (total * percent / 100.0).to_string();
-        *first = (total * (1.0 - percent / 100.0)).to_string();
+    (b.atan2(a) / std::f32::consts::FRAC_PI_2 * 100.0).clamp(0.0, 100.0)
+}
+
+/// Gains for a constant-power position; the inverse of [`power_percent`].
+fn power_gains(percent: f32) -> [String; 2] {
+    let angle = percent.clamp(0.0, 100.0) / 100.0 * std::f32::consts::FRAC_PI_2;
+    [angle.cos().to_string(), angle.sin().to_string()]
+}
+
+pub(super) fn ab_fade_percent(form: &Form) -> f32 {
+    match form.ir_route {
+        None | Some(IrRoute::AOnly) => 0.0,
+        Some(IrRoute::BOnly) => 100.0,
+        Some(_) => power_percent(&form.slot_gain[0], &form.slot_gain[1]),
+    }
+}
+
+/// Only the exact ends switch to a single IR, so a slow drag away from an end
+/// keeps accumulating instead of snapping back.
+pub(super) fn set_ab_fade(form: &mut Form, percent: f32) {
+    if percent <= 0.0 {
+        form.ir_route = Some(IrRoute::AOnly);
+        form.slot_gain[0] = "1".into();
+    } else if percent >= 100.0 {
+        form.ir_route = Some(IrRoute::BOnly);
+        form.slot_gain[1] = "1".into();
+    } else {
+        form.ir_route = Some(IrRoute::Parallel);
+        form.slot_gain = power_gains(percent);
+    }
+}
+
+pub(super) fn conv_mix_percent(form: &Form, route: Route) -> f32 {
+    match route {
+        Route::FdnOnly => 0.0,
+        Route::IrOnly => 100.0,
+        _ => power_percent(&form.fdn_gain, &form.ir_gain),
+    }
+}
+
+pub(super) fn set_conv_mix(form: &mut Form, route: &mut Route, percent: f32) {
+    if *route == Route::ErTail {
+        [form.fdn_gain, form.ir_gain] = power_gains(percent);
+    } else if percent <= 0.0 {
+        *route = Route::FdnOnly;
+    } else if percent >= 100.0 {
+        *route = Route::IrOnly;
+        form.ir_gain = "1".into();
+    } else {
+        *route = Route::Parallel;
+        [form.fdn_gain, form.ir_gain] = power_gains(percent);
     }
 }

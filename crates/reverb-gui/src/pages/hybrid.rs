@@ -9,7 +9,7 @@ use reverb_hybrid::alignment::{AlignmentSuggestion, suggest};
 use reverb_hybrid::preview::{ErTailConfig, OuterRoute, PrepareLimits, PreviewConfig, PreviewSlot};
 use reverb_ir::{Mapping, ResampleGain};
 use std::sync::Arc;
-pub(crate) use view::{draw_header, draw_settings};
+pub(crate) use view::{draw_header, draw_settings, macro_knobs};
 
 pub(crate) struct Form {
     auto_apply: bool,

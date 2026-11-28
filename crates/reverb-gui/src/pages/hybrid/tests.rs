@@ -125,3 +125,67 @@ fn default_profile_prepares_stereo_and_mono_ir() {
         assert_eq!(model.route_view, Route::FdnOnly);
     }
 }
+
+#[test]
+fn conv_mix_knob_maps_ends_to_single_routes_and_middle_to_constant_power_parallel() {
+    let mut form = Form::default();
+    let mut route = Route::FdnOnly;
+    assert_eq!(view::conv_mix_percent(&form, route), 0.0);
+    for percent in [1.0_f32, 25.0, 50.0, 75.0, 99.0] {
+        view::set_conv_mix(&mut form, &mut route, percent);
+        assert_eq!(route, Route::Parallel);
+        let (fdn, ir): (f32, f32) = (form.fdn_gain.parse().unwrap(), form.ir_gain.parse().unwrap());
+        assert!((fdn * fdn + ir * ir - 1.0).abs() < 1e-5);
+        assert!((view::conv_mix_percent(&form, route) - percent).abs() < 1e-3);
+    }
+    view::set_conv_mix(&mut form, &mut route, 100.0);
+    assert_eq!(route, Route::IrOnly);
+    assert_eq!(view::conv_mix_percent(&form, route), 100.0);
+    view::set_conv_mix(&mut form, &mut route, 0.0);
+    assert_eq!(route, Route::FdnOnly);
+
+    // ER/Tail keeps its route; the knob only balances early IR against late FDN.
+    let mut route = Route::ErTail;
+    view::set_conv_mix(&mut form, &mut route, 0.0);
+    assert_eq!(route, Route::ErTail);
+    assert_eq!(form.ir_gain.parse::<f32>().unwrap(), 0.0);
+}
+
+#[test]
+fn slow_drag_away_from_an_end_accumulates_instead_of_snapping_back() {
+    let mut form = Form::default();
+    let mut route = Route::FdnOnly;
+    for _ in 0..10 {
+        let next = view::conv_mix_percent(&form, route) + 0.05;
+        view::set_conv_mix(&mut form, &mut route, next);
+    }
+    assert_eq!(route, Route::Parallel);
+    assert!((view::conv_mix_percent(&form, route) - 0.5).abs() < 1e-3);
+
+    form.ir_route = Some(IrRoute::AOnly);
+    for _ in 0..10 {
+        let next = view::ab_fade_percent(&form) + 0.05;
+        view::set_ab_fade(&mut form, next);
+    }
+    assert_eq!(form.ir_route, Some(IrRoute::Parallel));
+    assert!((view::ab_fade_percent(&form) - 0.5).abs() < 1e-3);
+}
+
+#[test]
+fn ab_fade_knob_selects_a_b_or_constant_power_a_plus_b() {
+    let mut form = Form {
+        ir_route: Some(IrRoute::Parallel),
+        ..Form::default()
+    };
+    // Unity A and B (the default form) sit in the middle.
+    assert!((view::ab_fade_percent(&form) - 50.0).abs() < 1e-3);
+    view::set_ab_fade(&mut form, 0.0);
+    assert_eq!(form.ir_route, Some(IrRoute::AOnly));
+    assert_eq!(view::ab_fade_percent(&form), 0.0);
+    view::set_ab_fade(&mut form, 100.0);
+    assert_eq!(form.ir_route, Some(IrRoute::BOnly));
+    view::set_ab_fade(&mut form, 50.0);
+    assert_eq!(form.ir_route, Some(IrRoute::Parallel));
+    let [a, b] = form.slot_gain.clone().map(|g| g.parse::<f32>().unwrap());
+    assert!((a - b).abs() < 1e-6 && (a * a + b * b - 1.0).abs() < 1e-5);
+}

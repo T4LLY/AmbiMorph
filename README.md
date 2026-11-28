@@ -72,10 +72,15 @@ limits, JSON examples and outstanding work. IR editing alone does not affect DAW
 ## Phase 8: live hybrid audition
 
 Load or generate IR A/B in the IR page and wait for editing to finish. In Hybrid,
-select an outer route and A/B route, choose the explicit mappings and gains,
-enter FFT partition sizes, SRC radius and policy, and buffer/frame/work limits.
-Click Apply live audition while the plugin is active. Return to FDN only to
-remove the trial. The hints in the controls are examples, not defaults.
+select an outer route and A/B route and choose the explicit mappings. Two knobs
+in the main knob row drive the hybrid at constant power: A/B fade (0 % = IR A
+only, 100 % = IR B only, between = A + B) and Conv mix (0 % = FDN only, 100 % =
+IR only, between = Parallel; in ER/Tail it balances early IR against late FDN).
+Serial routes (A → B, IR → FDN, FDN → IR) dim the knob that does not apply.
+Enter FFT partition sizes, SRC radius and policy, and buffer/frame/work limits.
+Click Apply live audition while the plugin is active (or keep Auto apply on).
+Turn Conv mix to 0 % or select the FDN only route to remove the trial. The hints
+in the controls are examples, not defaults.
 
 ER/Tail allows a manual initial IR window (start/end/fade in milliseconds)
 and an intentional delay before the late FDN. A/B or parallel A+B is supported;

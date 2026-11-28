@@ -95,15 +95,21 @@ fn macros(
     snapshot: &Snapshot<'_>,
     actions: &mut Actions,
 ) {
+    let loaded = [0, 1].map(|slot| model.ir.hybrid_asset(slot).is_some());
     let draft = &mut model.sync.draft;
     let spec = |id: ScalarId| id.spec();
+    // Signal-flow order: wet input, reverb shape, convolution, then mix and output.
     ui.horizontal_wrapped(|ui| {
-        Knob::new("Mix", &mut draft.mix, Scale::linear(0.0, 100.0))
-            .unit("%")
-            .decimals(1)
-            .default_value(spec(ScalarId::Mix).default)
-            .tooltip("Dry/Wet mix. Applied continuously while dragging.")
-            .show(ui);
+        Knob::new(
+            "Wet input",
+            &mut draft.input_gain_db,
+            Scale::linear(-60.0, 12.0),
+        )
+        .unit("dB")
+        .decimals(1)
+        .default_value(spec(ScalarId::InputGain).default)
+        .tooltip("Gain into the wet path. Applied when the gesture ends.")
+        .show(ui);
         Knob::new(
             "Pre-delay",
             &mut draft.pre_delay_ms,
@@ -114,12 +120,6 @@ fn macros(
         .default_value(spec(ScalarId::PreDelay).default)
         .tooltip("Applied when the gesture ends (graph transition).")
         .show(ui);
-        Knob::new("Decay", &mut draft.decay.seconds, Scale::log(0.1, 120.0))
-            .unit("s")
-            .decimals(2)
-            .default_value(spec(ScalarId::Decay).default)
-            .tooltip("Base RT60 target. Applied when the gesture ends.")
-            .show(ui);
         Knob::new(
             "Size",
             &mut draft.network.delays.size,
@@ -132,6 +132,12 @@ fn macros(
             "Scales generated (Auto) delay lengths; manual and locked lines keep their values.",
         )
         .show(ui);
+        Knob::new("Decay", &mut draft.decay.seconds, Scale::log(0.1, 120.0))
+            .unit("s")
+            .decimals(2)
+            .default_value(spec(ScalarId::Decay).default)
+            .tooltip("Base RT60 target. Applied when the gesture ends.")
+            .show(ui);
         Knob::new("Width", &mut draft.spatial.width, Scale::linear(0.0, 2.0))
             .unit("×")
             .decimals(2)
@@ -145,16 +151,13 @@ fn macros(
             .enabled(draft.reflections != reverb_presets::Reflections::Off)
             .tooltip("Amount of early reflections sent into the late network")
             .show(ui);
-        Knob::new(
-            "Wet input",
-            &mut draft.input_gain_db,
-            Scale::linear(-60.0, 12.0),
-        )
-        .unit("dB")
-        .decimals(1)
-        .default_value(spec(ScalarId::InputGain).default)
-        .tooltip("Gain into the wet path. Applied when the gesture ends.")
-        .show(ui);
+        pages::hybrid::macro_knobs(ui, &mut model.hybrid, &mut model.route_view, loaded);
+        Knob::new("Mix", &mut draft.mix, Scale::linear(0.0, 100.0))
+            .unit("%")
+            .decimals(1)
+            .default_value(spec(ScalarId::Mix).default)
+            .tooltip("Dry/Wet mix. Applied continuously while dragging.")
+            .show(ui);
         if model.host_gesture != Some(HostParam::OutputGain) {
             model.output_gain = snapshot.gain;
         }

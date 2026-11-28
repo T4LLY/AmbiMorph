@@ -60,6 +60,8 @@ pub(super) struct Slot {
     pub(super) changed_at: f64,
     pub(super) job: Option<IrJob<Output>>,
     pub(super) superseded: bool,
+    pub(super) failed_edits: Option<Vec<Edit>>,
+    rendering_edits: Option<Vec<Edit>>,
     pub(super) error: String,
     pub(super) analysis: Option<Vec<BandMeasurement>>,
 }
@@ -70,12 +72,21 @@ impl Slot {
     }
 }
 
-/// Explicit resource limits; required until product limits are approved.
-#[derive(Default)]
+/// Bounded audition profile; editable, not a final product resource policy.
 pub(crate) struct LimitsInput {
     pub frames: String,
     pub work: String,
     pub file_bytes: String,
+}
+
+impl Default for LimitsInput {
+    fn default() -> Self {
+        Self {
+            frames: "524288".into(),
+            work: "134217728".into(),
+            file_bytes: "16777216".into(),
+        }
+    }
 }
 
 impl LimitsInput {
@@ -117,7 +128,7 @@ impl LimitsInput {
         });
         theme::note(
             ui,
-            "Explicit limits are required until approved product limits exist. Examples are test inputs only.",
+            "Bounded audition profile; adjust explicitly if a long IR exceeds a limit.",
         );
     }
 }
@@ -160,6 +171,7 @@ pub(crate) struct IrPage {
     pub(super) analysis: DecayAnalysis,
     pub(super) json: String,
     pub(super) message: String,
+    pub(super) library: super::library::Library,
 }
 
 impl Default for IrPage {
@@ -183,6 +195,7 @@ impl Default for IrPage {
             },
             json: String::new(),
             message: String::new(),
+            library: super::library::Library::default(),
         }
     }
 }
@@ -241,24 +254,39 @@ impl IrPage {
 
     pub(crate) fn busy(&self) -> bool {
         // Pending recipe renders are started by the host's periodic repaint.
-        self.slots.iter().any(|s| s.job.is_some())
+        self.slots.iter().any(|s| {
+            s.job.is_some() || (s.needs_render() && s.failed_edits.as_ref() != Some(&s.edits))
+        })
     }
 
-    pub(super) fn poll(&mut self) {
-        for slot in &mut self.slots {
+    pub(super) fn poll(&mut self) -> [bool; 2] {
+        let mut loaded = [false; 2];
+        for (index, slot) in self.slots.iter_mut().enumerate() {
             let Some(job) = &slot.job else { continue };
             let Some(result) = job.poll() else { continue };
             let cancelled = job.cancelled();
+            let audition = job.label == "load";
+            let rendering = job.label == "render";
+            let rendered_recipe = slot.rendering_edits.take();
             slot.job = None;
-            if std::mem::take(&mut slot.superseded) {
+            if std::mem::take(&mut slot.superseded)
+                || (rendering && rendered_recipe.as_ref() != Some(&slot.edits))
+            {
                 continue;
             }
             if cancelled {
+                if rendering {
+                    slot.failed_edits = Some(slot.edits.clone());
+                }
                 slot.error = "Cancelled; previous preview retained".into();
                 continue;
             }
             match result {
                 Ok(Output::Source { asset, source }) => {
+                    if audition && index < 2 {
+                        loaded[index] = true;
+                    }
+                    slot.failed_edits = None;
                     slot.original = Some(Arc::clone(&asset));
                     slot.result = Some(asset);
                     slot.source = source;
@@ -273,6 +301,7 @@ impl IrPage {
                     };
                 }
                 Ok(Output::Rendered { asset, edits }) => {
+                    slot.failed_edits = None;
                     slot.result = Some(asset);
                     slot.rendered = edits;
                     slot.error.clear();
@@ -281,23 +310,36 @@ impl IrPage {
                     slot.analysis = Some(bands);
                     slot.error.clear();
                 }
-                Err(error) => slot.error = error,
+                Err(error) => {
+                    if rendering {
+                        slot.failed_edits = Some(slot.edits.clone());
+                    }
+                    slot.error = error;
+                }
             }
         }
+        loaded
     }
 
     /// Starts a render when the recipe settled; supersedes stale renders.
     pub(super) fn schedule_renders(&mut self, now: f64) {
         let limits = self.limits.parse();
         for slot in &mut self.slots {
-            if !slot.needs_render() {
-                continue;
-            }
             if let Some(job) = &slot.job {
-                if job.label == "render" && !slot.superseded {
+                if job.label == "render"
+                    && !slot.superseded
+                    && slot.rendering_edits.as_ref() != Some(&slot.edits)
+                {
                     job.cancel();
                     slot.superseded = true;
                 }
+                continue;
+            }
+            if !slot.needs_render() {
+                slot.failed_edits = None;
+                continue;
+            }
+            if slot.failed_edits.as_ref() == Some(&slot.edits) {
                 continue;
             }
             if now - slot.changed_at < RENDER_DELAY {
@@ -315,6 +357,7 @@ impl IrPage {
                 Ok(limits) => *limits,
                 Err(e) => {
                     slot.error = format!("{e} to render the recipe");
+                    slot.failed_edits = Some(slot.edits.clone());
                     continue;
                 }
             };
@@ -331,8 +374,14 @@ impl IrPage {
                     edits,
                 })
             }) {
-                Ok(job) => slot.job = Some(job),
-                Err(e) => slot.error = e,
+                Ok(job) => {
+                    slot.rendering_edits = Some(slot.edits.clone());
+                    slot.job = Some(job);
+                }
+                Err(e) => {
+                    slot.error = e;
+                    slot.failed_edits = Some(slot.edits.clone());
+                }
             }
         }
     }
@@ -449,5 +498,28 @@ pub(super) fn start_generation(page: &mut IrPage, draft: &Settings, spec: Prepar
                 })
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unchanged_inflight_recipe_is_not_cancelled() {
+        let mut page = IrPage::default();
+        let original = Arc::new(IrAsset::from_channels(48_000, vec![vec![0.25; 64]], 64).unwrap());
+        let slot = &mut page.slots[0];
+        slot.original = Some(original.clone());
+        slot.result = Some(original);
+        slot.edits = vec![Edit::GainDb(6.0)];
+        page.schedule_renders(1.0);
+        assert!(page.slots[0].job.is_some());
+        page.schedule_renders(1.1);
+        assert!(!page.slots[0].job.as_ref().unwrap().cancelled());
+        page.slots[0].edits = vec![Edit::Reverse];
+        page.schedule_renders(1.2);
+        assert!(page.slots[0].job.as_ref().unwrap().cancelled());
+        assert!(page.slots[0].superseded);
     }
 }

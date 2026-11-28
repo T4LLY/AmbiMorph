@@ -207,3 +207,21 @@ fn cancellation_and_work_limits_reject_without_mutating_source() {
     ));
     assert_eq!(a.channels()[0], [1.0; 20]);
 }
+
+#[test]
+fn peak_normalization_is_linked_non_destructive_and_silent_safe() {
+    let raw = asset(vec![vec![0.25, -0.5], vec![0.125, 0.25]]);
+    let normalize = |raw: &IrAsset| {
+        let recipe = EditRecipe {
+            version: ALGORITHM_VERSION,
+            original_id: raw.content_id(),
+            edits: vec![Edit::NormalizePeak],
+        };
+        render_edits(raw, &recipe, &mut Job::new(LIMITS, &JobControl::default())).unwrap()
+    };
+    let edited = normalize(&raw);
+    assert_eq!(edited.channels(), &[vec![0.5, -1.0], vec![0.25, 0.5]]);
+    assert_eq!(raw.channels()[0], [0.25, -0.5]);
+    let silent = asset(vec![vec![0.0; 2]]);
+    assert_eq!(normalize(&silent), silent);
+}

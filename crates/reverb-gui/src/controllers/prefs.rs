@@ -13,6 +13,8 @@ pub(crate) struct Prefs {
     pub preset_dir: Option<PathBuf>,
     pub favorites: BTreeSet<String>,
     pub gui_scale: f32,
+    pub ir_folders: Vec<PathBuf>,
+    pub ir_favorites: BTreeSet<PathBuf>,
 }
 
 impl Default for Prefs {
@@ -21,6 +23,8 @@ impl Default for Prefs {
             preset_dir: None,
             favorites: BTreeSet::new(),
             gui_scale: 1.0,
+            ir_folders: Vec::new(),
+            ir_favorites: BTreeSet::new(),
         }
     }
 }

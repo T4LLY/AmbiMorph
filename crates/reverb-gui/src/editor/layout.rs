@@ -74,7 +74,7 @@ pub(crate) fn header(
     ui.horizontal_wrapped(|ui| {
         if ui
             .add_enabled(model.sync.has_local_edits(), egui::Button::new("Apply settings now"))
-            .on_hover_text("Optional: validate and submit the current settings immediately. Auto apply remains enabled. For the Hybrid form use Apply live audition.")
+            .on_hover_text("Optional: validate and submit the current settings immediately. Auto apply remains enabled. For unsubmitted Convolution changes use Apply live audition.")
             .clicked()
         {
             model.sync.request_apply();

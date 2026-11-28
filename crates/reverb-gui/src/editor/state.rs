@@ -6,21 +6,19 @@ pub(crate) enum Page {
     Network,
     Effects,
     Modulation,
-    Ir,
-    Hybrid,
+    Convolution,
     Presets,
     Performance,
     Settings,
 }
 
 impl Page {
-    pub const ALL: [(Self, &'static str); 9] = [
+    pub const ALL: [(Self, &'static str); 8] = [
         (Self::Main, "Main"),
         (Self::Network, "Network"),
         (Self::Effects, "Effects"),
         (Self::Modulation, "Modulation"),
-        (Self::Ir, "IR"),
-        (Self::Hybrid, "Hybrid"),
+        (Self::Convolution, "Convolution"),
         (Self::Presets, "Presets"),
         (Self::Performance, "Performance"),
         (Self::Settings, "Settings"),

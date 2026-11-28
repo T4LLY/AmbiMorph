@@ -1,6 +1,6 @@
-//! IR: offline preview editor. Completed assets can be explicitly auditioned
-//! in Hybrid; the editor does not persist the preview asset.
+//! IR editing and acquisition within the unified Convolution page.
 mod generate;
+mod library;
 mod recipe;
 mod state;
 
@@ -17,23 +17,19 @@ use std::sync::Arc;
 
 pub(crate) use state::IrPage;
 
+pub(crate) fn tick(model: &mut EditorModel, now: f64) {
+    let loaded = model.ir.poll();
+    model.ir.schedule_renders(now);
+    for (index, loaded) in loaded.into_iter().enumerate() {
+        if loaded {
+            super::hybrid::audition_loaded(model, index);
+        }
+    }
+}
+
 pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapshot<'_>, now: f64) {
     let draft = model.sync.draft.clone();
-    if let Some(saved) = snapshot.settings.hybrid.as_ref() {
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    !snapshot.pending && !model.ir.busy(),
-                    egui::Button::new("Restore applied IR A/B (replaces editor drafts)"),
-                )
-                .clicked()
-            {
-                model.ir.restore_hybrid(saved);
-            }
-        });
-    }
     let page = &mut model.ir;
-    page.poll();
     // Files dropped onto the editor window (when the host forwards them).
     let dropped: Vec<String> = ui.input(|i| {
         i.raw
@@ -54,9 +50,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
 
     theme::card().show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
-            theme::heading(ui, "Impulse Response  /  Offline preview");
+            theme::heading(ui, "Impulse Response");
             ui.label(
-                RichText::new("● EDIT PREVIEW — apply in Hybrid; embedding is optional")
+                RichText::new("Edited IR is auditioned after preparation; embedding is optional")
                     .color(palette::WARNING),
             );
         });
@@ -85,12 +81,15 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 ui.vertical(|ui| {
                     caption(ui, "WAV file (or drop a .wav onto the editor)");
                     ui.set_width((ui.available_width() - 120.0).max(200.0));
-                    file_dialog::wav_path_field(ui, &mut page.path, &mut error);
+                    if file_dialog::wav_path_field(ui, &mut page.path, &mut error) {
+                        let path = page.path.clone();
+                        page.load(page.active, path);
+                    }
                 });
                 ui.vertical(|ui| {
                     caption(ui, " ");
                     if ui
-                        .button(format!("Load into {}", page.active.label()))
+                        .button(format!("Load & audition {}", page.active.label()))
                         .clicked()
                     {
                         let path = page.path.clone();
@@ -102,22 +101,36 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 }
             });
         }
-        page.limits.show(ui);
+        if page.active != SlotId::Morph {
+            egui::CollapsingHeader::new("IR Library").show(ui, |ui| {
+                let ready = page.slots[page.active.index()].job.is_none();
+                if let Some(path) = ui
+                    .add_enabled_ui(ready, |ui| page.library.show(ui, &mut model.prefs))
+                    .inner
+                {
+                    page.path = path.clone();
+                    page.load(page.active, path);
+                }
+            });
+        }
     });
     ui.add_space(8.0);
 
     let active = page.active;
     theme::card().show(ui, |ui| {
         let slot = &mut page.slots[active.index()];
+        if active == SlotId::Morph {
+            theme::note(ui, "Offline Morph result only. Select A/B for live audition.");
+        }
         ui.horizontal_wrapped(|ui| {
             theme::heading(ui, active.label());
             if let Some(asset) = &slot.original {
                 ui.label(
                     RichText::new(format!(
-                        "{} · {} ch · {} frames · {} Hz · ID {:016x}",
+                        "{} · {} ch · {:.2} s · {} Hz · ID {:016x}",
                         slot.source,
                         asset.channels().len(),
-                        asset.frames(),
+                        asset.frames() as f64 / f64::from(asset.sample_rate()),
                         asset.sample_rate(),
                         asset.content_id()
                     ))
@@ -136,6 +149,10 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             });
         }
         theme::error(ui, &slot.error);
+        if slot.failed_edits.as_ref() == Some(&slot.edits) && ui.button("Retry recipe render").clicked() {
+            slot.failed_edits = None;
+            slot.changed_at = now;
+        }
         let Some(original) = slot.original.clone() else {
             theme::note(ui, match active {
                 SlotId::Morph => "Morph IR A and IR B below to create a result.",
@@ -181,13 +198,14 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             };
             waveform::show(ui, &wave, &mut page.cache, &mut page.view, None, 220.0);
             if slot.needs_render() {
-                theme::note(ui, "Recipe changed — rendering preview…");
+                theme::note(ui, if slot.failed_edits.as_ref() == Some(&slot.edits) { "Recipe not applied; previous preview retained" } else { "Recipe changed — rendering preview…" });
             }
         }
     });
     ui.add_space(8.0);
 
     if page.slots[active.index()].original.is_some() {
+        egui::CollapsingHeader::new("IR edit recipe (Trim / Fade / Reverse / Stretch / Gain)").default_open(true).show(ui, |ui| {
         theme::card().show(ui, |ui| {
             let slot = &mut page.slots[active.index()];
             let rate = slot.original.as_ref().map_or(48_000, |a| a.sample_rate());
@@ -287,9 +305,11 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                     );
                 });
         });
+        });
         ui.add_space(8.0);
     }
 
+    egui::CollapsingHeader::new("Advanced: Generate and analyze IR").show(ui, |ui| {
     ui.columns_const(|[left, right]| {
         theme::card().show(left, |ui| {
             theme::heading(ui, "Generate");
@@ -334,7 +354,9 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             theme::note(ui, "Schroeder regression estimates, not targets. Truncated or noisy IRs bias the fit; no noise-floor compensation.");
         });
     });
+    });
     ui.add_space(8.0);
+    egui::CollapsingHeader::new("Advanced: offline IR morph").show(ui, |ui| {
     theme::card().show(ui, |ui| {
         theme::heading(ui, "Morph IR A ↔ IR B");
         let form = &mut page.morph;
@@ -381,7 +403,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         }
         theme::note(ui, "Offline linear interpolation of the aligned processed IRs. Requires equal sample rate and channel layout; no continuous live morph.");
     });
-    page.schedule_renders(now);
+    });
     if !page.message.is_empty() {
         theme::note(ui, page.message.clone());
     }

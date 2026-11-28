@@ -15,6 +15,7 @@ pub(crate) fn step_name(edit: &Edit) -> &'static str {
         Edit::PitchPreservingStretch(_) => "Pitch-preserving stretch",
         Edit::Envelope { .. } => "Fade",
         Edit::GainDb(_) => "Gain",
+        Edit::NormalizePeak => "Normalize",
         Edit::BandGain { .. } => "Band gain",
         Edit::SpectralDecay { .. } => "Spectral decay",
     }
@@ -41,6 +42,7 @@ pub(crate) fn new_step(kind: &str, frames: usize) -> Option<Edit> {
             fade_out: 0,
         },
         "Gain" => Edit::GainDb(0.0),
+        "Normalize" => Edit::NormalizePeak,
         "Band gain" => Edit::BandGain {
             edges_hz: vec![1000.0],
             gains: vec![1.0, 1.0],
@@ -65,13 +67,14 @@ pub(crate) fn new_step(kind: &str, frames: usize) -> Option<Edit> {
     })
 }
 
-pub(crate) const STEP_KINDS: [&str; 8] = [
+pub(crate) const STEP_KINDS: [&str; 9] = [
     "Trim",
     "Reverse",
     "Stretch",
     "Pitch-preserving stretch",
     "Fade",
     "Gain",
+    "Normalize",
     "Band gain",
     "Spectral decay",
 ];
@@ -212,6 +215,10 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
             });
             theme::note(ui, "Linear fades in frames of the stage they apply to.");
         }
+        Edit::NormalizePeak => theme::note(
+            ui,
+            "Normalize the shared peak to 0 dBFS (preserves channel balance).",
+        ),
         Edit::GainDb(db) => {
             changed |= Field::new("Gain", db, -60.0..=24.0)
                 .unit("dB")

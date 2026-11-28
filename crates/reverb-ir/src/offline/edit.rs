@@ -27,6 +27,8 @@ pub enum Edit {
         fade_out: usize,
     },
     GainDb(f64),
+    /// Linked peak normalization, preserving inter-channel balance.
+    NormalizePeak,
     BandGain {
         edges_hz: Vec<f64>,
         gains: Vec<f64>,
@@ -115,6 +117,23 @@ pub fn render_edits(
                 let result = edit_decay(&input, edges_hz, bands, *analysis, job)?;
                 job.frames(result.frames(), result.channels().len())?;
                 data = result.channels().to_vec();
+            }
+            Edit::NormalizePeak => {
+                let mut peak = 0.0_f32;
+                for channel in &data {
+                    for &value in channel {
+                        job.step(1)?;
+                        peak = peak.max(value.abs());
+                    }
+                }
+                if peak > 0.0 {
+                    for channel in &mut data {
+                        for value in channel {
+                            job.step(1)?;
+                            *value = finite(f64::from(*value) / f64::from(peak))?;
+                        }
+                    }
+                }
             }
             Edit::GainDb(db) => {
                 let gain = 10.0_f64.powf(*db / 20.0);

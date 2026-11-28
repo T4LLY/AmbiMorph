@@ -1,0 +1,230 @@
+//! Convolution route controls and advanced preparation settings.
+use super::*;
+use crate::theme;
+use crate::widgets::{Knob, Scale, routing};
+
+fn field(ui: &mut egui::Ui, label: &str, value: &mut String, hint: &str) {
+    ui.vertical(|ui| {
+        ui.label(label);
+        ui.add_sized(
+            [155.0, 24.0],
+            egui::TextEdit::singleline(value).hint_text(hint),
+        );
+    });
+}
+
+pub(crate) fn draw_header(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapshot<'_>) {
+    if let Some(result) = model.hybrid.alignment_job.as_ref().and_then(IrJob::poll) {
+        model.hybrid.alignment_job = None;
+        match result {
+            Ok(result) => model.hybrid.alignment_result = Some(result),
+            Err(error) => model.hybrid.error = error,
+        }
+    }
+    theme::card().show(ui, |ui| {
+        theme::heading(ui, "Convolution / Hybrid");
+        ui.label(if snapshot.hybrid_active { "Last accepted graph: Hybrid" } else { "Last accepted graph: Algorithmic / FDN only" });
+        if let Some(saved) = snapshot.settings.hybrid.as_ref() {
+            ui.label(if saved.embed_in_state { "Requested state: embedded IR" } else { "Requested state: session only" });
+        }
+        ui.label(snapshot.message);
+        if snapshot.pending {
+            ui.label("Preparing or transitioning graph…");
+        }
+        ui.horizontal_wrapped(|ui| {
+            for route in Route::ALL {
+                ui.selectable_value(&mut model.route_view, route, route.label());
+            }
+        });
+        ui.checkbox(&mut model.hybrid.auto_apply, "Auto apply IR and routing");
+        theme::note(ui, "Load & audition, then edit. Preparation happens off the audio thread; the current graph stays active until the new graph is accepted.");
+        if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Apply live audition")).on_disabled_hover_text("Activate audio, release Freeze and let the pending transition finish first").clicked() {
+            apply_form(model);
+        }
+        if !model.hybrid.error.is_empty() {
+            theme::error(ui, &model.hybrid.error);
+        }
+        routing::show(ui, model.route_view, 105.0);
+        theme::note(ui, model.route_view.structure());
+        theme::note(ui, model.route_view.freeze());
+        ui.label("Added convolution latency: 0 samples (existing direct-head FFT candidate)");
+        if model.route_view == Route::ErTail {
+            theme::note(ui, "Manual ER/Tail trial: edit early IR window and FDN input delay; use Main/Decay for late tonal balance. Built-in FDN early reflections are skipped.");
+        }
+        if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Return to FDN only")).clicked() {
+            model.route_view = Route::FdnOnly;
+            apply_form(model);
+        }
+    });
+}
+
+pub(crate) fn draw_settings(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapshot<'_>) {
+    theme::card().show(ui, |ui| {
+        theme::heading(ui, "IR routing and balance");
+        theme::note(ui, "Auto mapping uses both stereo inputs; four-channel WAVs assume LL, LR, RL, RR. Override if your file has a different order.");
+        ui.horizontal_wrapped(|ui| {
+            for (route, label) in [(IrRoute::AOnly,"A"),(IrRoute::BOnly,"B"),(IrRoute::Parallel,"A + B"),(IrRoute::AThenB,"A → B"),(IrRoute::BThenA,"B → A")] {
+                ui.selectable_value(&mut model.hybrid.ir_route, Some(route), label);
+            }
+        });
+        for i in 0..2 {
+            ui.horizontal_wrapped(|ui| {
+                let name = if i == 0 { "IR A" } else { "IR B" };
+                let info = model.ir.hybrid_asset(i).map_or_else(|| "No current rendered asset".into(), |a| format!("{} ch / {} frames / {} Hz", a.channels().len(), a.frames(), a.sample_rate()));
+                ui.label(format!("{name}: {info}"));
+                let mapping = &mut model.hybrid.mapping[i];
+                egui::ComboBox::from_id_salt(("mapping", i))
+                    .selected_text(mapping.as_str())
+                    .show_ui(ui, |ui| {
+                        for (value, label) in [("auto", "Auto (by channel count)"), ("stereo:0,0", "Mono IR / both inputs"), ("stereo:0,1", "Stereo L/R"), ("mono:0,0", "Left input / mono IR"), ("mono:0,1", "Left input / stereo IR"), ("true:0,1,2,3", "True stereo LL LR RL RR")] {
+                            ui.selectable_value(mapping, value.into(), label);
+                        }
+                    });
+                ui.push_id(("slot_gain", i), |ui| gain_knob(ui, "Gain", &mut model.hybrid.slot_gain[i]));
+            });
+        }
+        ui.horizontal_wrapped(|ui| {
+            if model.route_view != Route::IrOnly {
+                gain_knob(ui, "FDN gain", &mut model.hybrid.fdn_gain);
+            }
+            gain_knob(ui, "IR gain", &mut model.hybrid.ir_gain);
+            if model.route_view == Route::Parallel {
+                balance(ui, "IR share", &mut model.hybrid.fdn_gain, &mut model.hybrid.ir_gain);
+            }
+            if model.hybrid.ir_route == Some(IrRoute::Parallel) {
+                let [a, b] = &mut model.hybrid.slot_gain;
+                balance(ui, "IR B share (prepared)", a, b);
+            }
+        });
+        theme::note(ui, "A/B blend and gain edits prepare a new graph after the gesture; not sample-accurate morph automation.");
+        if model.route_view == Route::ErTail {
+            ui.horizontal_wrapped(|ui| {
+                let f = &mut model.hybrid;
+                field(ui, "ER start (ms)", &mut f.er_start, "0 = retain direct");
+                field(ui, "ER end (ms)", &mut f.er_end, "exclusive end");
+                field(ui, "ER fade (ms)", &mut f.er_fade, "positive duration");
+                field(ui, "FDN input delay (ms)", &mut f.tail_delay, "0 = no delay");
+            });
+            theme::note(ui, "A, B or A+B only. Start silences earlier taps without moving later taps; fade ends at ER end. FDN's own delay follows the added input delay. Automatic estimate is time/level only; match spectral decay separately.");
+            ui.horizontal_wrapped(|ui| {
+                field(ui, "Onset threshold (dB)", &mut model.hybrid.onset_db, "negative dB");
+                field(ui, "Maximum FDN gain", &mut model.hybrid.maximum_gain, "positive linear gain");
+                if ui.add_enabled(model.hybrid.alignment_job.is_none(), egui::Button::new("Measure ER/Tail alignment")).clicked() {
+                    match start_alignment(model, snapshot.spec) {
+                        Ok(job) => {
+                            model.hybrid.alignment_job = Some(job);
+                            model.hybrid.alignment_result = None;
+                            model.hybrid.error.clear();
+                        }
+                        Err(error) => model.hybrid.error = error,
+                    }
+                }
+                if let Some(job) = &model.hybrid.alignment_job {
+                    ui.label(format!("Probe work: {}", job.progress()));
+                    if ui.button("Cancel probe").clicked() { job.cancel(); }
+                }
+                if let Some(result) = model.hybrid.alignment_result {
+                    ui.label(format!("Measured snapshot: {} ms / {:.3} gain", result.tail_delay_ms, result.fdn_gain));
+                    if ui.button("Use estimate").clicked() {
+                        model.hybrid.tail_delay = result.tail_delay_ms.to_string();
+                        model.hybrid.fdn_gain = result.fdn_gain.to_string();
+                        model.hybrid.alignment_result = None;
+                    }
+                }
+            });
+        }
+        egui::CollapsingHeader::new("Advanced: preparation, mapping and resource limits").show(ui, |ui| {
+        model.ir.limits.show(ui);
+        ui.horizontal_wrapped(|ui| {
+            ui.label("FFT plan (zero added latency)");
+            for (name, plan) in [("Balanced", "16,64,256,1024,4096"), ("Short IR", "16,64,256"), ("Long IR", "16,64,256,1024,4096,8192")] {
+                ui.selectable_value(&mut model.hybrid.partitions, plan.into(), name);
+            }
+        });
+        ui.horizontal_wrapped(|ui| {
+            let f = &mut model.hybrid;
+            field(ui, "FFT partitions", &mut f.partitions, "e.g. 16,64,256");
+            field(ui, "SRC radius", &mut f.radius, "e.g. 16");
+            field(ui, "FFT buffer bytes / graph", &mut f.buffer_bytes, "e.g. 8388608");
+            for (i, mapping) in f.mapping.iter_mut().enumerate() {
+                field(ui, if i == 0 { "A mapping override" } else { "B mapping override" }, mapping, "auto or explicit indices");
+            }
+            field(ui, "FDN gain (linear)", &mut f.fdn_gain, "1");
+            field(ui, "IR gain (linear)", &mut f.ir_gain, "1");
+            field(ui, "Retirement fade (ms)", &mut f.retirement_fade, "blank = host fade");
+            field(ui, "Retirement hold (ms)", &mut f.retirement_hold, "blank = no hold");
+            field(ui, "Live router bytes", &mut f.live_buffer_bytes, "blank = per graph only");
+        });
+        ui.horizontal(|ui| {
+            ui.label("SRC gain policy");
+            ui.selectable_value(&mut model.hybrid.area_gain, Some(false), "Waveform");
+            ui.selectable_value(&mut model.hybrid.area_gain, Some(true), "Impulse area");
+        });
+        });
+        if ui.checkbox(&mut model.hybrid.embed_in_state, "Embed IR samples and edit recipe in DAW / presets").changed()
+            && model.hybrid.embed_in_state && model.hybrid.embedded_bytes.is_empty() {
+            model.hybrid.embedded_bytes = "1048576".into();
+        }
+        if model.hybrid.embed_in_state {
+            field(ui, "Decoded embedded IR bytes", &mut model.hybrid.embedded_bytes, "explicit byte limit");
+            theme::note(ui, "Decoded sample limit (original + edited); JSON may be much larger. Preset files retain the 4 MiB limit.");
+        }
+        if model.route_view != Route::IrOnly {
+            ui.checkbox(&mut model.hybrid.freeze_fdn, "Enable FDN Freeze in this hybrid route (stop new wet input)");
+        }
+        theme::note(ui, "Embedding is opt-in; only embed material you may save/share. IR-only cannot Freeze. FDN → IR continues filtering the held FDN. Hold keeps the retiring output at unity before fading; overlap may increase level and CPU. Live router bytes covers active + retiring DSP buffers, not whole-process memory. Auto apply uses the same validation as manual apply.");
+        if ui.add_enabled(snapshot.active && snapshot.freeze_request == 0 && !snapshot.pending, egui::Button::new("Apply live audition")).clicked() {
+            apply_form(model);
+        }
+        if !model.hybrid.error.is_empty() {
+            theme::error(ui, &model.hybrid.error);
+        }
+    });
+}
+
+fn gain_knob(ui: &mut egui::Ui, label: &str, value: &mut String) {
+    let Ok(linear) = value.parse::<f32>() else {
+        return;
+    };
+    if !linear.is_finite() || linear < 0.0 {
+        return;
+    }
+    let mut db = if linear == 0.0 {
+        -60.0
+    } else {
+        20.0 * linear.log10()
+    };
+    if Knob::new(label, &mut db, Scale::linear(-60.0, 12.0))
+        .unit("dB")
+        .default_value(Some(0.0))
+        .show(ui)
+        .changed
+    {
+        *value = if db <= -60.0 {
+            "0".into()
+        } else {
+            10.0_f32.powf(db / 20.0).to_string()
+        };
+    }
+}
+
+fn balance(ui: &mut egui::Ui, label: &str, first: &mut String, second: &mut String) {
+    let (Ok(a), Ok(b)) = (first.parse::<f32>(), second.parse::<f32>()) else {
+        return;
+    };
+    if !a.is_finite() || !b.is_finite() || a < 0.0 || b < 0.0 {
+        return;
+    }
+    let sum = a + b;
+    let mut percent = if sum > 0.0 { b / sum * 100.0 } else { 50.0 };
+    if Knob::new(label, &mut percent, Scale::linear(0.0, 100.0))
+        .unit("%")
+        .show(ui)
+        .changed
+    {
+        // Preserve combined linear gain; no hidden loudness normalization.
+        let total = if sum > 0.0 { sum } else { 1.0 };
+        *second = (total * percent / 100.0).to_string();
+        *first = (total * (1.0 - percent / 100.0)).to_string();
+    }
+}

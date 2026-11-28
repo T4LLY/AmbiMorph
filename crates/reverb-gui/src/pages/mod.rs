@@ -1,4 +1,4 @@
-//! The nine editor pages. Pages edit the draft and editor-local state only.
+//! The editor pages. Pages edit the draft and editor-local state only.
 pub(crate) mod diagnostics;
 pub(crate) mod effects;
 pub(crate) mod hybrid;

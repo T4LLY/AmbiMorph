@@ -10,14 +10,14 @@ v0.1.6の7画面、全パラメーター、FX、プリセット、IRオフライ
 +--------------------------------------------------------------------------+
 | AmbiMorph v0.1.6     [Preset ▾] [Undo][Redo] [A/B] [Bypass]              |  header
 | (Mix) (Pre-delay) (Decay) (Size) (Width) (Output)                        |  macros
-| [Main][Network][Effects][Modulation][IR][Hybrid][Presets][Performance][Settings]
+| [Main][Network][Effects][Modulation][Convolution][Presets][Performance][Settings]
 |                                                                          |
 |                          page (scrollable)                               |
 |                                                                          |
 | ● state | FDN / Matrix / 8 lines | CPU — | 48 kHz | Latency 0 smp | msg  |  status
 +--------------------------------------------------------------------------+
 ```
-- 既存7画面（Main、Network、Effects、Modulation、Performance、Presets、Settings）を維持し、IRとHybridを追加した9タブ。表示順は上図（暫定）。
+- 既存7画面（Main、Network、Effects、Modulation、Performance、Presets、Settings）を維持し、IRとHybridを統合したConvolutionを追加した8タブ。表示順は上図（暫定）。
 - ヘッダー・マクロ・タブは上部パネル、状態バーは下部パネル、ページは中央の縦スクロール領域に置く。狭い幅ではヘッダー・マクロ・タブを折り返す。
 - エディターはホストのリサイズ能力の範囲で可変（暫定: 既定1100×780、最小860×600 logical）。GUIスケールはSettingsから0.75～2.0（暫定）で変更する。
 - 配色は暗色ベース（暫定パレット: 背景#15181C、パネル#1F242B、アクセント#7FD1B9、補助#7A9BB0、警告#E8B04B、エラー#E57373）。状態は色に加えて文字と記号で示す。
@@ -89,7 +89,7 @@ Knobのダブルクリック既定値は `ScalarId` の既定値を使う。既�
 - チェーン/モジュールの部分プリセットはPresetsのスコープ（FX Chain/Module）と選択対象を共有する。
 
 ## 8. IR
-- SettingsからIRタブへ移設し、IR A / IR B / Morph結果の3ビューを持つ。全てエディター内のプレビューで、音声Wet経路・ホスト状態・プリセットには接続しない。画面に「PREVIEW ONLY」を常時表示する。
+- Convolutionタブ内にIR A / IR B / Morph結果の3ビューを持つ。A/Bの正常な編集結果をHybrid経路に適用し、Morph結果は引き続きオフラインプレビューである。
 - 取得: ネイティブWAV選択（既存）、パス入力、WAVのドロップ（ホストが対応する場合）、生成（Procedural、矩形Room、現在の設定からの独立FDNレンダリング）。
 - 非破壊レシピ: `EditRecipe` の順序付き手順（Trim、Reverse、Stretch、Fade、Gain、Band gain、Spectral decay）を一覧で追加・並べ替え・削除・編集する。元のIRと編集後を区別し、比較表示を切り替える。レシピ変更から300 ms（暫定）後にワーカーで再描画する。
 - 波形: チャンネル別表示、ズーム（Ctrl＋ホイール、ボタン）、スクロール、Trim開始/終了とFade In/Outのハンドル。ハンドルはレシピ先頭のTrimとその直後のFadeを編集する（並べ替えでこの位置にない場合は無効化し理由を表示）。
@@ -143,3 +143,13 @@ crates/reverb-gui/src/
 - egui headlessスモークテスト: 9ページ全てを複数フレーム描画してパニックしないこと。
 - 既存の `scripts/check.ps1`（fmt、clippy、build、test、DSP-only、Hybrid-DSP、OpenSpec strict）。本Changeのstrict検証を追加する。
 - DAWでの操作・リサイズ・高DPI・オートメーション競合・試聴は実機での確認が必要で、本Changeの自動検証では代替しない。
+
+
+## Convolution操作統合（v0.1.22）
+- ユーザーが承認した操作導線の統合。旧IR/Hybridの全編集機能を1タブに収め、技術設定を折りたたむ。既存適用ボタン、共通マクロ、6ルート、埋め込みの明示的な選択を維持する。
+- 初期試聴プロファイル（暫定値、最終製品上限の承認ではない）: 524288 frames / 134217728 work units / 16 MiB WAV / 128 MiB FFT per graph / 256 MiB live router / SRC radius 16 / ImpulseArea / FFT 16,64,256,1024,4096。ER/Tail試聴初期値は start 0/end 80/fade 20/tail delay 60 ms。短いIR等で無効なら従来通り拒否する。埋め込みは既定OFF、試聴用上限1 MiB。旧保存設定と詳細入力を保持する。
+- WAV読込成功でFDN onlyならIR onlyへ、A/B単独なら読込スロットへ切り替える。既存の並列・直列A/B選択は保持する。1chは両入力に同じIR、2chは対角、4chはLL/LR/RL/RRを初期候補とする（任意の4ch素材の順序を保証しない）。手動上書き可能。ロード失敗、キャンセル、編集失敗、検証失敗で旧有効経路を変更しない。
+- 音声グラフ検証・既存同期・残響遷移を再使用。Freeze中/遷移中は新規自動適用を待つ。A/Bブレンドは線形合成ゲインの総和を維持した構造編集。サンプル単位のMorph、共通変調、PDC、新規DAWパラメーターは対象外。
+- ライブラリは直下WAVのみ（16フォルダ、走査2万エントリの暫定上限）、検索・お気に入り・前後試聴。波形サムネイル、長さやchによるフィルターは未対応。既存レシピにチャンネル連動ピーク正規化を追加する。
+- `hybrid.rs` を制御/状態と `hybrid/view.rs` / `hybrid/tests.rs` に分割。IRレンダーの同一レシピ再キャンセルを防止し、失敗時は編集変更または明示Retryまで再実行しない。
+- CI・DAW実機・音響品質・長いIRの負荷確認は未完。既存Hybridの承認ゲートを完了扱いにしない。

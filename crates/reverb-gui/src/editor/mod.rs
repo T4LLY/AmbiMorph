@@ -126,6 +126,8 @@ impl EditorModel {
             pointer_down,
             &mut actions,
         );
+        pages::hybrid::observe_draft(self);
+        pages::ir::tick(self, now);
         self.diagnostics.poll();
         if snapshot.measure {
             self.load.sample(now, snapshot.load);
@@ -169,6 +171,8 @@ impl EditorModel {
                     .show(ui, |ui| self.page(ui, snapshot, now, &mut actions));
             });
 
+        pages::hybrid::observe_draft(self);
+        pages::hybrid::auto_apply(self, snapshot);
         let typing = ctx.text_edit_focused();
         let pointer_down = ui.input(|i| i.pointer.any_down());
         self.sync.end_frame(
@@ -202,8 +206,11 @@ impl EditorModel {
             Page::Network => pages::network::draw(ui, self, snapshot),
             Page::Effects => pages::effects::draw(ui, self, snapshot),
             Page::Modulation => pages::modulation::draw(ui, self, snapshot, actions),
-            Page::Ir => pages::ir::draw(ui, self, snapshot, now),
-            Page::Hybrid => pages::hybrid::draw(ui, self, snapshot),
+            Page::Convolution => {
+                pages::hybrid::draw_header(ui, self, snapshot);
+                pages::ir::draw(ui, self, snapshot, now);
+                pages::hybrid::draw_settings(ui, self, snapshot);
+            }
             Page::Presets => pages::presets::draw(ui, self, snapshot, now, actions),
             Page::Performance => pages::performance::draw(ui, self, snapshot, actions),
             Page::Settings => pages::settings::draw(ui, self, snapshot),

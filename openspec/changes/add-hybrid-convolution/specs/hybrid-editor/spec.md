@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: IRとHybrid編集
-GUI SHALL 既存画面を維持し、IR A/B波形・経路・編集・生成・Morph・帯域減衰・ルート・レイテンシ・有効構成と準備進捗を編集/表示できるようにする。非対応設定を明示する。
+GUI SHALL 既存の編集機能を維持し、統合Convolution画面でIR A/B波形・経路・編集・生成・Morph・帯域減衰・ルート・レイテンシ・有効構成と準備進捗を編集/表示できるようにする。非対応設定を明示する。
 
 #### Scenario: 構成編集
 - **WHEN** IR処理の準備が続く状態で編集する

@@ -15,6 +15,9 @@ use reverb_gui::{EditorModel, HostParam, HostRequest, Snapshot};
 use crate::parameters::HostParameters;
 use crate::runtime::Telemetry;
 
+#[cfg(windows)]
+mod graphics;
+
 /// Provisional editor size (design.md §2); the host may resize within limits.
 const DEFAULT_SIZE: (f32, f32) = (1100.0, 780.0);
 const MIN_SIZE: (f32, f32) = (860.0, 600.0);
@@ -163,12 +166,15 @@ pub fn create(
         },
         ..ResizeHint::NON_RESIZABLE
     };
+    let settings = EguiNiceSettings::default()
+        .with_tile("AmbiMorph")
+        .with_resize_hint(resize_hint);
+    #[cfg(windows)]
+    let settings = settings.with_graphics_config(graphics::windows_graphics());
     create_egui_editor(
         EguiEditorState::from_size(LogicalSize::new(DEFAULT_SIZE.0, DEFAULT_SIZE.1), 1.0),
         RepaintNotifier::new(),
-        EguiNiceSettings::default()
-            .with_tile("AmbiMorph")
-            .with_resize_hint(resize_hint),
+        settings,
         ProductEditor {
             params,
             telemetry,

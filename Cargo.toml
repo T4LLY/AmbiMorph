@@ -41,7 +41,7 @@ reverb-convolution = { path = "crates/reverb-convolution" }
 reverb-ir = { path = "crates/reverb-ir" }
 reverb-hybrid = { path = "crates/reverb-hybrid" }
 nice-plug = { version = "=0.4.2", default-features = false, features = ["vst3", "assert_process_allocs", "editor"] }
-nice-plug-egui = "=0.6.0"
+nice-plug-egui = { version = "=0.6.0", default-features = false, features = ["wgpu"] }
 egui = { version = "=0.37.0", features = ["default_fonts"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"

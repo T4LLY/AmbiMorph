@@ -15,6 +15,9 @@ pub struct PreparedUpdate {
     pub kind: UpdateKind,
     pub mix: f32,
     pub applied: bool,
+    /// Opaque control-side revision and scalar publication token.
+    pub revision: u64,
+    pub mix_token: u64,
 }
 
 #[derive(Default)]
@@ -33,6 +36,27 @@ impl LiveEdit {
         channel: &mut AudioHandoff<PreparedUpdate>,
         samples: u32,
         allow_start: bool,
+    ) -> bool {
+        self.service_with(
+            engine,
+            channel,
+            samples,
+            allow_start,
+            |_| true,
+            |engine, update| engine.set_mix(update.mix),
+        )
+    }
+
+    /// The host checks the revision after taking ownership and publishes Mix
+    /// separately. Superseded envelopes still retire through the worker.
+    pub fn service_with(
+        &mut self,
+        engine: &mut Reverb,
+        channel: &mut AudioHandoff<PreparedUpdate>,
+        samples: u32,
+        allow_start: bool,
+        is_current: impl FnOnce(&PreparedUpdate) -> bool,
+        on_applied: impl FnOnce(&mut Reverb, &PreparedUpdate),
     ) -> bool {
         if let Some(update) = &mut self.in_flight {
             match &mut update.kind {
@@ -75,6 +99,10 @@ impl LiveEdit {
         let Some(mut update) = channel.take_latest() else {
             return false;
         };
+        if !is_current(&update) {
+            self.in_flight = Some(update);
+            return false;
+        }
         let changed = match &mut update.kind {
             UpdateKind::Graph(wet) => {
                 self.graph = engine.replace_wet(wet, samples);
@@ -105,7 +133,7 @@ impl LiveEdit {
             UpdateKind::Mix => true,
         };
         if changed {
-            engine.set_mix(update.mix);
+            on_applied(engine, &update);
         }
         update.applied = changed;
         self.in_flight = Some(update);

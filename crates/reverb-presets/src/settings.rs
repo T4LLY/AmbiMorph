@@ -159,6 +159,35 @@ impl NetworkSettings {
 }
 
 impl Settings {
+    /// Compare persisted graph state independently of the output Mix scalar.
+    pub fn same_graph(&self, other: &Self) -> bool {
+        let Self {
+            schema_version,
+            network,
+            decay,
+            spatial,
+            chains,
+            pre_delay_ms,
+            input_gain_db,
+            mix: _,
+            reflections,
+            late_send,
+            modulation,
+            hybrid,
+        } = self;
+        *schema_version == other.schema_version
+            && *network == other.network
+            && *decay == other.decay
+            && *spatial == other.spatial
+            && *chains == other.chains
+            && *pre_delay_ms == other.pre_delay_ms
+            && *input_gain_db == other.input_gain_db
+            && *reflections == other.reflections
+            && *late_send == other.late_send
+            && *modulation == other.modulation
+            && *hybrid == other.hybrid
+    }
+
     pub fn prepare_update(
         &self,
         previous: &Self,
@@ -205,6 +234,8 @@ impl Settings {
             kind,
             mix: self.mix,
             applied: false,
+            revision: 0,
+            mix_token: 0,
         }))
     }
 

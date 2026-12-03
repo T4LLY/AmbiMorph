@@ -86,9 +86,14 @@ impl Plugin for AmbiMorph {
         self.telemetry.rate.store(0, Relaxed);
         // Session-only auditions do not survive activation, as before.
         self.params.graph.clear_session_hybrid();
-        let requested = self.params.graph.snapshot();
-        let (settings, wet) = match requested.prepare(spec) {
-            Ok(wet) => (requested, wet),
+        let (requested, revision, mix_token) = self.params.graph.snapshot_versioned();
+        let (mut settings, wet) = match requested.prepare(spec) {
+            Ok(wet) => {
+                self.params
+                    .graph
+                    .commit_prepared_mix(mix_token, requested.mix);
+                (requested, wet)
+            }
             Err(error) => {
                 let previous = self.params.graph.last_good();
                 let Ok(wet) = previous.prepare(spec) else {
@@ -97,10 +102,11 @@ impl Plugin for AmbiMorph {
                 };
                 self.params
                     .graph
-                    .reject_if_current(&requested, &previous, error);
+                    .reject_if_current(revision, &previous, error);
                 (previous, wet)
             }
         };
+        settings.mix = self.params.graph.mix();
         self.params.graph.accept(&settings);
         let hybrid_active = settings.hybrid.is_some();
         let Ok(mut engine) = Reverb::from_prepared(spec, wet, settings.mix) else {
@@ -207,7 +213,9 @@ impl Plugin for AmbiMorph {
             }
         }
         if let Some(runtime) = &mut self.runtime {
-            self.live_edit.service(
+            runtime::service_audio(
+                &self.params.graph,
+                &mut self.live_edit,
                 engine,
                 &mut runtime.audio,
                 (rate * 0.05) as u32,

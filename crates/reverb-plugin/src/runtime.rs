@@ -5,11 +5,12 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use reverb_core::audio::PrepareSpec;
-use reverb_engine::handoff::{AudioHandoff, ownership_channel};
-use reverb_engine::live::PreparedUpdate;
+use reverb_engine::Reverb;
+use reverb_engine::handoff::{AudioHandoff, ControlHandoff, ownership_channel};
+use reverb_engine::live::{LiveEdit, PreparedUpdate};
 use reverb_presets::Settings;
 
-use crate::parameters::HostParameters;
+use crate::parameters::{GraphState, HostParameters};
 
 #[derive(Default)]
 pub struct Telemetry {
@@ -97,6 +98,110 @@ impl Telemetry {
     }
 }
 
+/// Single in-flight graph transaction, with withdrawal before audio takes it.
+struct ControlUpdates {
+    accepted: Settings,
+    submitted: Option<(Settings, u64)>,
+}
+
+impl ControlUpdates {
+    fn tick(
+        &mut self,
+        spec: PrepareSpec,
+        graph: &GraphState,
+        telemetry: &Telemetry,
+        control: &mut ControlHandoff<PreparedUpdate>,
+    ) {
+        if let Some(done) = control.reclaim()
+            && let Some((next, revision)) = self.submitted.take()
+        {
+            if done.applied {
+                self.accepted = next;
+                self.accepted.mix = graph.mix();
+                telemetry
+                    .hybrid_active
+                    .store(self.accepted.hybrid.is_some(), Relaxed);
+                graph.accept(&self.accepted);
+                if graph.revision() == revision {
+                    graph.set_message("Settings applied.".into());
+                }
+            } else {
+                graph.reject_if_current(
+                    revision,
+                    &self.accepted,
+                    "DSP rejected the update; previous settings retained.".into(),
+                );
+            }
+        }
+        // If audio has not taken the envelope, reclaim it even
+        // during Freeze. Otherwise wait for its normal retirement.
+        if self
+            .submitted
+            .as_ref()
+            .is_some_and(|(_, revision)| *revision != graph.revision())
+            && control.cancel_pending().is_some()
+        {
+            self.submitted = None;
+        }
+        let mix = graph.mix();
+        if self.accepted.mix != mix {
+            self.accepted.mix = mix;
+            graph.accept(&self.accepted);
+        }
+        if self.submitted.is_none() {
+            let (next, revision, mix_token) = graph.snapshot_versioned();
+            if next != self.accepted {
+                telemetry.graph_pending.store(true, Relaxed);
+                if next.same_graph(&self.accepted) {
+                    // A structural request reverted to the active graph may
+                    // still carry a different Mix; no graph allocation needed.
+                    graph.commit_mix_if_current(revision, mix_token, next.mix);
+                } else {
+                    let result = next.prepare_update(&self.accepted, spec);
+                    if graph.revision() == revision {
+                        match result {
+                            Ok(mut prepared) => {
+                                prepared.revision = revision;
+                                prepared.mix_token = mix_token;
+                                control.submit_latest(prepared);
+                                self.submitted = Some((next, revision));
+                            }
+                            Err(error) => {
+                                graph.reject_if_current(revision, &self.accepted, error);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        telemetry
+            .graph_pending
+            .store(self.submitted.is_some(), Relaxed);
+    }
+}
+
+/// Audio block boundary: structural changes keep their ownership/Freeze gates;
+/// the independent scalar lane always reaches the existing Mix smoother.
+pub fn service_audio(
+    graph: &GraphState,
+    live_edit: &mut LiveEdit,
+    engine: &mut Reverb,
+    audio: &mut AudioHandoff<PreparedUpdate>,
+    samples: u32,
+    allow_start: bool,
+) -> bool {
+    let started = live_edit.service_with(
+        engine,
+        audio,
+        samples,
+        allow_start,
+        |update| graph.revision() == update.revision,
+        |_, update| graph.commit_prepared_mix(update.mix_token, update.mix),
+    );
+    engine.set_mix(graph.mix());
+    started
+}
+
 pub struct Runtime {
     pub audio: AudioHandoff<PreparedUpdate>,
     stop: Arc<AtomicBool>,
@@ -115,49 +220,12 @@ impl Runtime {
         let worker = thread::Builder::new()
             .name("AmbiMorph control".into())
             .spawn(move || {
-                let mut accepted = initial;
-                let mut submitted: Option<Settings> = None;
+                let mut updates = ControlUpdates {
+                    accepted: initial,
+                    submitted: None,
+                };
                 while !worker_stop.load(Relaxed) {
-                    if let Some(done) = control.reclaim()
-                        && let Some(next) = submitted.take()
-                    {
-                        if done.applied {
-                            accepted = next;
-                            telemetry
-                                .hybrid_active
-                                .store(accepted.hybrid.is_some(), Relaxed);
-                            params.graph.accept(&accepted);
-                            params.graph.set_message("Settings applied.".into());
-                        } else {
-                            params.graph.reject_if_current(
-                                &next,
-                                &accepted,
-                                "DSP rejected the update; previous settings retained.".into(),
-                            );
-                        }
-                        telemetry.graph_pending.store(false, Relaxed);
-                    }
-                    if submitted.is_none() {
-                        let next = params.graph.snapshot();
-                        if next != accepted {
-                            telemetry.graph_pending.store(true, Relaxed);
-                            let result = next.prepare_update(&accepted, spec);
-                            if params.graph.snapshot() == next {
-                                match result {
-                                    Ok(prepared) => {
-                                        control.submit_latest(prepared);
-                                        submitted = Some(next);
-                                    }
-                                    Err(error) => {
-                                        params.graph.reject_if_current(&next, &accepted, error);
-                                    }
-                                }
-                            }
-                            if submitted.is_none() {
-                                telemetry.graph_pending.store(false, Relaxed);
-                            }
-                        }
-                    }
+                    updates.tick(spec, &params.graph, &telemetry, &mut control);
                     telemetry.summarize_load();
                     thread::sleep(Duration::from_millis(20));
                 }
@@ -178,3 +246,6 @@ impl Drop for Runtime {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

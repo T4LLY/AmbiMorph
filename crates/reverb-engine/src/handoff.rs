@@ -62,6 +62,10 @@ impl<T: Send> ControlHandoff<T> {
     pub fn submit_latest(&mut self, next: Box<T>) {
         drop(self.0.pending.exchange(Some(next)));
     }
+    /// Withdraw work only if audio has not taken ownership yet.
+    pub fn cancel_pending(&mut self) -> Option<Box<T>> {
+        self.0.pending.exchange(None)
+    }
     pub fn reclaim(&mut self) -> Option<Box<T>> {
         self.0.retired.exchange(None)
     }

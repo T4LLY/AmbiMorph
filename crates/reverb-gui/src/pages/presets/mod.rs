@@ -130,7 +130,7 @@ pub(super) fn apply(
     ) {
         Ok(next) => commit(model, name, next, preset.scope(), now, actions, audition),
         Err(e) => {
-            model.presets.message = format!("✖ Not applied ({name}): {e}. Current settings kept.");
+            model.presets.message = format!("× Not applied ({name}): {e}. Current settings kept.");
         }
     }
 }
@@ -193,7 +193,7 @@ pub(super) fn candidate(
             actions,
             audition_mode,
         ),
-        Err(e) => model.presets.message = format!("✖ Not applied: {e}"),
+        Err(e) => model.presets.message = format!("× Not applied: {e}"),
     }
 }
 
@@ -212,7 +212,7 @@ pub(crate) fn quick_menu(
     };
     let mut open_page = false;
     let mut chosen: Option<(String, Preset)> = None;
-    ui.menu_button(format!("{label} ▾"), |ui| {
+    ui.menu_button(label, |ui| {
         if !model.presets.library.scanned {
             model.presets.library.scan();
         }
@@ -223,6 +223,8 @@ pub(crate) fn quick_menu(
         ui.separator();
         let favorites = &model.prefs.prefs.favorites;
         let mut shown = 0;
+        // Favourites come first, then a separator before the other presets.
+        let mut in_favorites = false;
         for entry in model
             .presets
             .library
@@ -243,17 +245,15 @@ pub(crate) fn quick_menu(
             }
             let Ok(preset) = &entry.preset else { continue };
             shown += 1;
-            let star = if favorites.contains(&entry.name) {
-                "★ "
-            } else {
-                ""
-            };
+            let favorite = favorites.contains(&entry.name);
+            if favorite && !in_favorites {
+                crate::widgets::caption(ui, "Favorites");
+            } else if !favorite && in_favorites {
+                ui.separator();
+            }
+            in_favorites = favorite;
             if ui
-                .button(format!(
-                    "{star}{}  ·  {}",
-                    entry.name,
-                    scope_name(preset.scope())
-                ))
+                .button(format!("{}  ·  {}", entry.name, scope_name(preset.scope())))
                 .clicked()
             {
                 chosen = Some((entry.name.clone(), preset.clone()));
@@ -288,7 +288,7 @@ pub(crate) fn draw(
         let mut revert = false;
         theme::card().show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(format!("▶ Auditioning {name}")).color(palette::WARNING));
+                ui.label(RichText::new(format!("Auditioning {name}")).color(palette::WARNING));
                 keep = ui.button("Keep").clicked();
                 revert = ui
                     .button("Revert")
@@ -342,6 +342,7 @@ fn columns(
     let right = egui::Rect::from_min_max(egui::pos2(left.right() + gap, area.top()), area.max);
     ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| {
         theme::card().show(ui, |ui| {
+            ui.set_min_height(ui.available_height());
             egui::ScrollArea::vertical()
                 .id_salt("preset_categories")
                 .show(ui, |ui| categories(ui, &mut model.presets));
@@ -368,15 +369,8 @@ fn categories(ui: &mut egui::Ui, page: &mut PresetPage) {
     for scope in SCOPES {
         item(ui, Category::Scope(scope), scope_name(scope));
     }
-    item(ui, Category::Favorites, "★ Favorites");
+    item(ui, Category::Favorites, "Favorites");
     item(ui, Category::Candidates, "Audition candidates");
-    for label in ["IR", "Hybrid"] {
-        ui.add_enabled(
-            false,
-            egui::Button::new(label).min_size(egui::vec2(150.0, 26.0)),
-        )
-        .on_disabled_hover_text("Pending the Hybrid preset specification (Phase 8)");
-    }
 }
 
 #[cfg(test)]

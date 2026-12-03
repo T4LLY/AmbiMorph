@@ -33,11 +33,18 @@ pub(crate) fn draw(
     theme::card().show(ui, |ui| {
         theme::heading(ui, "Shared modulation");
         let mut depth = snapshot.modulation_depth;
-        let response = ui.add_enabled(snapshot.host_control, egui::Slider::new(&mut depth, 0.0..=100.0).text("Master depth").suffix(" %"));
+        let response = ui.add_enabled(
+            snapshot.host_control,
+            egui::Slider::new(&mut depth, 0.0..=100.0)
+                .text("Master depth")
+                .suffix(" %"),
+        );
         if response.changed() {
-            actions.push_gesture(HostParam::ModulationDepth, HostRequest::SetModulationDepth(depth));
+            actions.push_gesture(
+                HostParam::ModulationDepth,
+                HostRequest::SetModulationDepth(depth),
+            );
         }
-        theme::note(ui, "Master depth is a DAW automation parameter. Matrix and seeds are stored in Full / Modulation presets and project state. All sources free-run while the host is stopped; missing or out-of-range tempo uses the Hz setting.");
     });
     let show_live = snapshot.active
         && !snapshot.pending
@@ -177,8 +184,19 @@ pub(crate) fn draw(
         ui.horizontal(|ui| {
             theme::heading(ui, "Modulation matrix");
             ui.label(format!("{} / {MAX_ROUTES}", config.routes.len()));
-            if ui.add_enabled(!config.sources.is_empty() && config.routes.len() < MAX_ROUTES, egui::Button::new("+ Add route")).clicked() {
-                config.routes.push(Route { source: 0, target: Target::WetWidth, depth: 0.25, bypass: false });
+            if ui
+                .add_enabled(
+                    !config.sources.is_empty() && config.routes.len() < MAX_ROUTES,
+                    egui::Button::new("+ Add route"),
+                )
+                .clicked()
+            {
+                config.routes.push(Route {
+                    source: 0,
+                    target: Target::WetWidth,
+                    depth: 0.25,
+                    bypass: false,
+                });
             }
         });
         let source_count = config.sources.len();
@@ -186,16 +204,24 @@ pub(crate) fn draw(
         for (i, route) in config.routes.iter_mut().enumerate() {
             ui.push_id(("route", i), |ui| {
                 ui.horizontal_wrapped(|ui| {
-                    egui::ComboBox::from_id_salt("source").selected_text(format!("Source {}", route.source.saturating_add(1))).show_ui(ui, |ui| {
-                        for source in 0..source_count {
-                            ui.selectable_value(&mut route.source, source, format!("Source {}", source + 1));
-                        }
-                    });
-                    egui::ComboBox::from_id_salt("target").selected_text(route.target.name()).show_ui(ui, |ui| {
-                        for &target in &targets {
-                            ui.selectable_value(&mut route.target, target, target.name());
-                        }
-                    });
+                    egui::ComboBox::from_id_salt("source")
+                        .selected_text(format!("Source {}", route.source.saturating_add(1)))
+                        .show_ui(ui, |ui| {
+                            for source in 0..source_count {
+                                ui.selectable_value(
+                                    &mut route.source,
+                                    source,
+                                    format!("Source {}", source + 1),
+                                );
+                            }
+                        });
+                    egui::ComboBox::from_id_salt("target")
+                        .selected_text(route.target.name())
+                        .show_ui(ui, |ui| {
+                            for &target in &targets {
+                                ui.selectable_value(&mut route.target, target, target.name());
+                            }
+                        });
                     ui.add(egui::Slider::new(&mut route.depth, -1.0..=1.0).text("Depth"));
                     ui.checkbox(&mut route.bypass, "Bypass");
                     if ui.small_button("Remove").clicked() {
@@ -210,7 +236,6 @@ pub(crate) fn draw(
         if let Some(i) = remove {
             config.routes.remove(i);
         }
-        theme::note(ui, "Depth is a signed offset: gain/width multipliers clamp to 0–2, chain/slot mix clamps to 0–1; native stereo parameters use fractions of their validated ranges. Slot destinations follow the numbered position in the assigned chain, not an effect identity. Bypassed chains and slots remain bypassed. Feedback coefficients are not targets.");
     });
     if ui.button("Open Effects").clicked() {
         model.page = Page::Effects;

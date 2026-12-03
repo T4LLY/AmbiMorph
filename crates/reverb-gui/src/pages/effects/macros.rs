@@ -1,7 +1,7 @@
 //! Group Mix and Shape controls for the selected chain. No duplicate
 //! persistent macro state: values are derived from the actual effect slots.
 use super::macro_shape;
-use crate::widgets::{Knob, Scale};
+use crate::widgets::{Knob, Scale, caption};
 use reverb_core::module::ModuleDefinition;
 use reverb_engine::chains::ChainDefinition;
 
@@ -54,7 +54,7 @@ fn set_amount(chain: &mut ChainDefinition, ids: &[&str], target: f32) {
 
 pub(super) fn draw(ui: &mut egui::Ui, chain: &mut ChainDefinition) {
     ui.collapsing("Texture Macro — selected chain", |ui| {
-        ui.label("Group wet amounts. Moving a knob sets the matching active slots to the same Mix; no effects are added or enabled.");
+        caption(ui, "Amount");
         ui.horizontal_wrapped(|ui| {
             for &(name, ids) in GROUPS {
                 let amount = average(chain, ids);
@@ -72,7 +72,7 @@ pub(super) fn draw(ui: &mut egui::Ui, chain: &mut ChainDefinition) {
             }
         });
         ui.separator();
-        ui.label("Shape: sets linked DSP parameters to a common normalized value. Mix, bypass and routing remain unchanged.");
+        caption(ui, "Shape");
         ui.horizontal_wrapped(|ui| {
             for &(name, ids) in GROUPS {
                 let amount = macro_shape::amount(chain, ids);

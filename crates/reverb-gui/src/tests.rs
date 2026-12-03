@@ -303,3 +303,142 @@ fn host_requests_are_complete_gestures() {
         ]
     );
 }
+
+/// Smallest rectangle drawn around the text `needle` whose left edge is at
+/// or left of `left`: the card that starts there.
+fn card_around(output: &egui::FullOutput, needle: &str, left: f32) -> egui::Rect {
+    fn rects(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
+        match shape {
+            egui::Shape::Rect(r) => out.push(r.rect),
+            egui::Shape::Vec(v) => v.iter().for_each(|s| rects(s, out)),
+            _ => {}
+        }
+    }
+    let (text, _) = drawn_text(output, needle).unwrap_or_else(|| panic!("{needle} not drawn"));
+    let mut all = Vec::new();
+    output.shapes.iter().for_each(|c| rects(&c.shape, &mut all));
+    all.into_iter()
+        .filter(|r| {
+            r.contains(text.center()) && r.width() > text.width() + 10.0 && r.left() <= left
+        })
+        .min_by(|a, b| a.area().total_cmp(&b.area()))
+        .unwrap_or_else(|| panic!("no card around {needle}"))
+}
+
+#[test]
+fn cards_span_the_page_width() {
+    let dir = config_dir("card-width");
+    let mut model = EditorModel::with_config_dir(Some(dir.clone()));
+    let ctx = egui::Context::default();
+    let mut host = Host::new();
+    // 960 px is too narrow for the network generator to sit beside the
+    // line / engine controls, which used to leave a gap on the right.
+    for size in [egui::vec2(960.0, 700.0), egui::vec2(1100.0, 780.0)] {
+        for (page, heading) in [
+            (Page::Network, "Delay Network  /  Matrix"),
+            (Page::Network, "Line 01  /  Inspector"),
+            (Page::Effects, "Wet FX routing"),
+            (Page::Modulation, "Sources"),
+            (Page::Settings, "Editor"),
+        ] {
+            model.page = page;
+            let mut output = None;
+            for step in 0..3 {
+                output = Some(
+                    frame_with_output(&ctx, &mut model, &mut host, size, 0.05 * f64::from(step)).1,
+                );
+            }
+            let card = card_around(&output.unwrap(), heading, size.x);
+            // Central panel margin is 16 px on each side.
+            assert!(
+                card.right() >= size.x - 16.5,
+                "{page:?} {heading} card {card:?} leaves a gap on the right at {size:?}"
+            );
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn preset_categories_fill_the_column_height() {
+    let dir = config_dir("preset-height");
+    let mut model = EditorModel::with_config_dir(Some(dir.clone()));
+    model.page = Page::Presets;
+    let ctx = egui::Context::default();
+    let mut host = Host::new();
+    let size = egui::vec2(1100.0, 780.0);
+    let mut output = None;
+    for step in 0..3 {
+        output =
+            Some(frame_with_output(&ctx, &mut model, &mut host, size, 0.05 * f64::from(step)).1);
+    }
+    let output = output.unwrap();
+    // Both cards start at their column's left edge (page margin / after the gap).
+    let categories = card_around(&output, "Categories", 16.5);
+    let browser = card_around(&output, "Preset Browser", 200.5);
+    assert!(
+        (categories.bottom() - browser.bottom()).abs() < 1.0,
+        "categories {categories:?} vs browser {browser:?}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn every_drawn_character_has_a_glyph() {
+    // The editor uses egui's bundled fonts; symbols outside them render as
+    // boxes in the host. Every page's visible text must be drawable.
+    let dir = config_dir("glyphs");
+    let mut model = EditorModel::with_config_dir(Some(dir.clone()));
+    let ctx = egui::Context::default();
+    let mut host = Host::new();
+    host.settings
+        .chains
+        .definitions
+        .push(reverb_engine::chains::ChainDefinition {
+            modules: Vec::new(),
+            mix: 1.0,
+            bypass: false,
+        });
+    let size = egui::vec2(1100.0, 780.0);
+    let mut time = 0.0;
+    let mut missing = std::collections::BTreeSet::new();
+    for (page, _) in Page::ALL {
+        model.page = page;
+        let mut output = None;
+        for _ in 0..3 {
+            time += 0.05;
+            output = Some(frame_with_output(&ctx, &mut model, &mut host, size, time).1);
+        }
+        let mut texts = Vec::new();
+        fn collect(shape: &egui::Shape, out: &mut Vec<std::sync::Arc<egui::Galley>>) {
+            match shape {
+                egui::Shape::Text(text) => out.push(text.galley.clone()),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| collect(s, out)),
+                _ => {}
+            }
+        }
+        for clipped in &output.unwrap().shapes {
+            collect(&clipped.shape, &mut texts);
+        }
+        for galley in texts {
+            for section in &galley.job.sections {
+                let range = section.byte_range.start.0..section.byte_range.end.0;
+                for c in galley.job.text[range].chars() {
+                    if c.is_whitespace() {
+                        continue;
+                    }
+                    if !ctx.fonts_mut(|f| f.has_glyph(&section.format.font_id, c)) {
+                        missing.insert(format!("{page:?}: {c:?} in {:?}", galley.text()));
+                    }
+                }
+            }
+        }
+    }
+    // Glyph lookups can queue font atlas updates; take them like a frame would.
+    frame(&ctx, &mut model, &mut host, size, time + 0.05);
+    assert!(
+        missing.is_empty(),
+        "characters without a glyph: {missing:#?}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

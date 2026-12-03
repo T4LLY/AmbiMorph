@@ -44,17 +44,11 @@ pub(crate) fn show(ui: &mut egui::Ui, id: &str, value: &mut [f32; 2], size: f32)
         font.clone(),
         palette::TEXT_DIM,
     );
+    // The caption above the pad names it; only the axes are labelled here.
     painter.text(
         rect.center_top() + vec2(6.0, 4.0),
         Align2::LEFT_TOP,
         "R+",
-        font.clone(),
-        palette::TEXT_DIM,
-    );
-    painter.text(
-        rect.left_top() + vec2(4.0, 4.0),
-        Align2::LEFT_TOP,
-        id,
         font,
         palette::TEXT_DIM,
     );

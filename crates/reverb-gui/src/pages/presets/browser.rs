@@ -48,15 +48,33 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
     let page = &mut model.presets;
     let favorites = &mut model.prefs.prefs.favorites;
     let mut favorite_changed = false;
+    // Two columns: the favourite star, then one full-width row button with the
+    // name on the left and the scope on the right.
+    let row = |selected: bool, name: RichText, scope: RichText, width: f32| {
+        egui::Button::selectable(selected, name)
+            .right_text(scope)
+            .min_size(egui::vec2(width, 0.0))
+    };
     egui::Grid::new("preset_list")
         .striped(true)
-        .num_columns(3)
-        .spacing([12.0, 4.0])
+        .num_columns(2)
+        .spacing([8.0, 4.0])
         .min_col_width(24.0)
         .show(ui, |ui| {
             ui.label("");
-            ui.label(RichText::new("NAME").small().color(palette::TEXT_DIM));
-            ui.label(RichText::new("SCOPE").small().color(palette::TEXT_DIM));
+            // Inset by the button padding so the headings line up with the row text.
+            let pad = ui.spacing().button_padding.x;
+            egui::Sides::new().show(
+                ui,
+                |ui| {
+                    ui.add_space(pad);
+                    ui.label(RichText::new("NAME").small().color(palette::TEXT_DIM))
+                },
+                |ui| {
+                    ui.add_space(pad);
+                    ui.label(RichText::new("SCOPE").small().color(palette::TEXT_DIM))
+                },
+            );
             ui.end_row();
             let mut rows = 0;
             if page.category != Category::Candidates {
@@ -73,11 +91,7 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
                     }
                     rows += 1;
                     let fav = favorites.contains(&entry.name);
-                    if ui
-                        .selectable_label(fav, if fav { "★" } else { "☆" })
-                        .on_hover_text("Favorite")
-                        .clicked()
-                    {
+                    if crate::widgets::favorite::toggle(ui, fav).clicked() {
                         if fav {
                             favorites.remove(&entry.name);
                         } else {
@@ -86,19 +100,23 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
                         favorite_changed = true;
                     }
                     let selected = page.selected == Some(Selected::File(entry.path.clone()));
-                    let mut name = RichText::new(&entry.name);
-                    if entry.preset.is_err() {
-                        name = name.color(palette::ERROR);
+                    let (name, scope) = match &entry.preset {
+                        Ok(_) => (
+                            RichText::new(&entry.name),
+                            RichText::new(scope.map_or("—", scope_name)).color(palette::TEXT_DIM),
+                        ),
+                        Err(_) => (
+                            RichText::new(&entry.name).color(palette::ERROR),
+                            RichText::new("× unusable").color(palette::ERROR),
+                        ),
+                    };
+                    let mut response = ui.add(row(selected, name, scope, ui.available_width()));
+                    if let Err(e) = &entry.preset {
+                        response = response.on_hover_text(e);
                     }
-                    if ui.selectable_label(selected, name).clicked() {
+                    if response.clicked() {
                         page.selected = Some(Selected::File(entry.path.clone()));
                     }
-                    match &entry.preset {
-                        Ok(_) => ui.label(scope.map_or("—", scope_name)),
-                        Err(e) => ui
-                            .label(RichText::new("✖ unusable").color(palette::ERROR))
-                            .on_hover_text(e),
-                    };
                     ui.end_row();
                 }
             }
@@ -113,13 +131,21 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
                     rows += 1;
                     ui.label("");
                     let selected = page.selected == Some(Selected::Candidate(i));
-                    if ui.selectable_label(selected, *name).clicked() {
-                        page.selected = Some(Selected::Candidate(i));
-                    }
-                    ui.label(RichText::new("Full · candidate").color(palette::TEXT_DIM))
+                    let scope = RichText::new("Full · candidate").color(palette::TEXT_DIM);
+                    if ui
+                        .add(row(
+                            selected,
+                            RichText::new(*name),
+                            scope,
+                            ui.available_width(),
+                        ))
                         .on_hover_text(
                             "Trial proposal for listening tests; not an approved factory preset",
-                        );
+                        )
+                        .clicked()
+                    {
+                        page.selected = Some(Selected::Candidate(i));
+                    }
                     ui.end_row();
                 }
             }
@@ -155,26 +181,31 @@ fn selection_actions(
             .map(|e| (e.name.clone(), e.preset.clone())),
         _ => None,
     };
-    match (&selected, &selected_preset) {
+    // What applying the selection replaces; shown on the apply buttons.
+    let target = match (&selected, &selected_preset) {
         (Some(Selected::Candidate(_)), _) => {
-            theme::note(ui, target_text(Scope::Full, 0, 0, &model.sync.draft));
+            Some(target_text(Scope::Full, 0, 0, &model.sync.draft))
         }
-        (Some(Selected::File(_)), Some((_, Ok(preset)))) => {
-            theme::note(
-                ui,
-                target_text(
-                    preset.scope(),
-                    model.selection.chain,
-                    model.selection.module,
-                    &model.sync.draft,
-                ),
-            );
-        }
+        (Some(Selected::File(_)), Some((_, Ok(preset)))) => Some(target_text(
+            preset.scope(),
+            model.selection.chain,
+            model.selection.module,
+            &model.sync.draft,
+        )),
         (Some(Selected::File(_)), Some((_, Err(e)))) => {
-            theme::error(ui, &format!("Cannot be applied: {e}"))
+            theme::error(ui, &format!("Cannot be applied: {e}"));
+            None
         }
-        _ => theme::note(ui, "Select a preset to see what it will change."),
-    }
+        _ => None,
+    };
+    let with_target = |hint: &str| match &target {
+        Some(target) if hint.is_empty() => target.clone(),
+        Some(target) => format!(
+            "{target}
+{hint}"
+        ),
+        None => hint.to_owned(),
+    };
     let can_apply = matches!(selected, Some(Selected::Candidate(_)))
         || matches!(&selected_preset, Some((_, Ok(_))));
     let mut audition_clicked = false;
@@ -183,11 +214,14 @@ fn selection_actions(
     ui.horizontal_wrapped(|ui| {
         audition_clicked = ui
             .add_enabled(can_apply, egui::Button::new("Audition"))
-            .on_hover_text("Apply temporarily; Keep or Revert afterwards")
+            .on_hover_text(with_target("Apply temporarily; Keep or Revert afterwards"))
             .clicked();
-        apply_clicked = ui
-            .add_enabled(can_apply, egui::Button::new("Apply selected"))
-            .clicked();
+        let apply = ui.add_enabled(can_apply, egui::Button::new("Apply selected"));
+        apply_clicked = if target.is_some() {
+            apply.on_hover_text(with_target("")).clicked()
+        } else {
+            apply.clicked()
+        };
         delete_clicked = ui
             .add_enabled(
                 matches!(selected, Some(Selected::File(_))),
@@ -208,16 +242,16 @@ fn selection_actions(
                     Ok(p) => model.presets.message = format!("Imported {}", p.display()),
                     Err(SaveError::Exists(p)) => {
                         model.presets.message = format!(
-                            "✖ A preset named {} already exists; rename the file first",
+                            "× A preset named {} already exists; rename the file first",
                             p.display()
                         )
                     }
                     Err(SaveError::Failed(e)) => {
-                        model.presets.message = format!("✖ Import failed: {e}")
+                        model.presets.message = format!("× Import failed: {e}")
                     }
                 },
                 Ok(None) => {}
-                Err(e) => model.presets.message = format!("✖ {e}"),
+                Err(e) => model.presets.message = format!("× {e}"),
             }
         }
         if ui.button("Rescan").clicked() {
@@ -257,7 +291,7 @@ fn selection_actions(
             if ui.button("Delete").clicked() {
                 model.presets.message = match model.presets.library.delete(&path) {
                     Ok(()) => "Deleted".into(),
-                    Err(e) => format!("✖ {e}"),
+                    Err(e) => format!("× {e}"),
                 };
                 model.presets.selected = None;
                 model.presets.confirm_delete = None;
@@ -271,7 +305,7 @@ fn selection_actions(
     save_panel(ui, model);
     if !model.presets.message.is_empty() {
         let message = model.presets.message.clone();
-        if message.starts_with('✖') {
+        if message.starts_with('×') {
             ui.label(RichText::new(message).color(palette::ERROR));
         } else {
             theme::note(ui, message);
@@ -290,6 +324,13 @@ fn selection_actions(
 
 fn save_panel(ui: &mut egui::Ui, model: &mut EditorModel) {
     caption(ui, "Save the current settings");
+    let stores = target_text(
+        model.presets.save_scope,
+        model.selection.chain,
+        model.selection.module,
+        &model.sync.draft,
+    )
+    .replace("Replaces", "Stores");
     let page = &mut model.presets;
     ui.horizontal_wrapped(|ui| {
         ui.add(
@@ -312,16 +353,16 @@ fn save_panel(ui: &mut egui::Ui, model: &mut EditorModel) {
                 model.selection.module,
             )
         };
-        if ui.button("Save").clicked() {
+        if ui.button("Save").on_hover_text(stores).clicked() {
             match capture() {
                 Ok(preset) => match page.library.save(&page.save_name, &preset, false) {
                     Ok(path) => page.message = format!("Saved {}", path.display()),
                     Err(SaveError::Exists(_)) => {
                         page.confirm_overwrite = Some((page.save_name.clone(), preset))
                     }
-                    Err(SaveError::Failed(e)) => page.message = format!("✖ Save failed: {e}"),
+                    Err(SaveError::Failed(e)) => page.message = format!("× Save failed: {e}"),
                 },
-                Err(e) => page.message = format!("✖ {e}"),
+                Err(e) => page.message = format!("× {e}"),
             }
         }
         if ui
@@ -336,35 +377,25 @@ fn save_panel(ui: &mut egui::Ui, model: &mut EditorModel) {
                         Ok(Some(path)) => {
                             page.message = match std::fs::write(&path, json) {
                                 Ok(()) => format!("Exported {path}"),
-                                Err(e) => format!("✖ Export failed: {e}"),
+                                Err(e) => format!("× Export failed: {e}"),
                             }
                         }
                         Ok(None) => {}
-                        Err(e) => page.message = format!("✖ {e}"),
+                        Err(e) => page.message = format!("× {e}"),
                     }
                 }
-                Err(e) => page.message = format!("✖ {e}"),
+                Err(e) => page.message = format!("× {e}"),
             }
         }
     });
-    theme::note(
-        ui,
-        target_text(
-            page.save_scope,
-            model.selection.chain,
-            model.selection.module,
-            &model.sync.draft,
-        )
-        .replace("Replaces", "Stores"),
-    );
     if let Some((name, preset)) = page.confirm_overwrite.clone() {
         ui.horizontal_wrapped(|ui| {
             theme::warning(ui, &format!("A preset named \"{name}\" exists. Overwrite?"));
             if ui.button("Overwrite").clicked() {
                 page.message = match page.library.save(&name, &preset, true) {
                     Ok(path) => format!("Saved {}", path.display()),
-                    Err(SaveError::Exists(_)) => "✖ Could not overwrite".into(),
-                    Err(SaveError::Failed(e)) => format!("✖ Save failed: {e}"),
+                    Err(SaveError::Exists(_)) => "× Could not overwrite".into(),
+                    Err(SaveError::Failed(e)) => format!("× Save failed: {e}"),
                 };
                 page.confirm_overwrite = None;
             }
@@ -382,10 +413,6 @@ fn json_panel(
     now: f64,
     actions: &mut Actions,
 ) {
-    theme::note(
-        ui,
-        "Copy/paste preset JSON. Uses the save scope above and the Effects selection for partial scopes.",
-    );
     ui.horizontal(|ui| {
         if ui.button("Export current to text").clicked() {
             match Preset::capture(
@@ -397,7 +424,7 @@ fn json_panel(
             .and_then(|p| p.to_json())
             {
                 Ok(json) => model.presets.json = json,
-                Err(e) => model.presets.message = format!("✖ {e}"),
+                Err(e) => model.presets.message = format!("× {e}"),
             }
         }
         if ui.button("Apply text").clicked() {
@@ -412,7 +439,7 @@ fn json_panel(
                     false,
                 ),
                 Err(e) => {
-                    model.presets.message = format!("✖ Not applied: {e}. Current settings kept.")
+                    model.presets.message = format!("× Not applied: {e}. Current settings kept.")
                 }
             }
         }

@@ -28,8 +28,8 @@ impl Route {
             Self::FdnOnly => "FDN only",
             Self::IrOnly => "IR only",
             Self::Parallel => "Parallel",
-            Self::IrThenFdn => "IR → FDN",
-            Self::FdnThenIr => "FDN → IR",
+            Self::IrThenFdn => "IR › FDN",
+            Self::FdnThenIr => "FDN › IR",
             Self::ErTail => "ER / Tail",
         }
     }

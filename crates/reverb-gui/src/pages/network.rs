@@ -50,10 +50,6 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             if let Err(e) = &resolved {
                 theme::error(ui, e);
             }
-            theme::note(
-                ui,
-                "Inactive line settings are retained; lengths are rounded to whole samples.",
-            );
         });
     };
     let draw_inspector = |ui: &mut egui::Ui,
@@ -105,12 +101,15 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     }
 }
 
+/// Inspector column: its widest row (Lock / Auto and FX assignment) plus the
+/// card margins. The delay line list takes all remaining width.
+const INSPECTOR_WIDTH: f32 = 310.0;
+
 fn column_widths(width: f32, gap: f32) -> Option<(f32, f32)> {
     if width < 720.0 {
         return None;
     }
-    let right = (width * 0.36).clamp(310.0, 370.0);
-    Some((width - gap - right, right))
+    Some((width - gap - INSPECTOR_WIDTH, INSPECTOR_WIDTH))
 }
 
 const SEED_WIDTH: f32 = 94.0;
@@ -206,11 +205,11 @@ fn network_controls(
                     &mut draft.network.engine,
                     engine,
                     crate::editor::layout::engine_name(engine),
-                );
+                )
+                .on_hover_text(engine_note(engine));
             }
         });
     });
-    theme::note(ui, engine_note(draft.network.engine));
     dual_tank_controls(ui, &mut draft.network, rate);
 }
 
@@ -353,7 +352,7 @@ fn inspector(
     } else if delays.manual_ms[line].is_some() {
         "Manual"
     } else {
-        "Auto (generated)"
+        "Auto"
     };
     top_row(ui, |ui| {
         let response = Field::new("Delay length", &mut ms, 1.0..=1000.0)
@@ -377,7 +376,8 @@ fn inspector(
             egui::vec2(150.0, 0.0),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
-                caption(ui, "Lock / Auto");
+                // The current mode sits in the caption so the row stays one line.
+                caption(ui, &format!("Length  ·  {mode}"));
                 ui.horizontal_wrapped(|ui| {
                     if ui.checkbox(&mut delays.locked[line], "Lock").changed()
                         && delays.locked[line]
@@ -392,7 +392,6 @@ fn inspector(
                         delays.manual_ms[line] = None;
                         delays.locked[line] = false;
                     }
-                    ui.label(mode);
                 });
             },
         );
@@ -435,10 +434,6 @@ fn inspector(
             );
         }
     });
-    theme::note(
-        ui,
-        "Input and output coefficients are independent; the pad is an auxiliary control, not a pan law.",
-    );
 }
 
 fn inspector_multi(
@@ -506,10 +501,6 @@ fn dual_tank_controls(ui: &mut egui::Ui, network: &mut reverb_presets::NetworkSe
                 .width(80.0)
                 .show(ui);
         });
-        theme::note(
-            ui,
-            "Line graph and manual lengths: Tank A. Both tanks share line count, engine, decay, spatial and FX assignments.",
-        );
         match network.secondary_lengths(rate) {
             Ok(Some(lengths)) => {
                 let ms: Vec<String> = lengths
@@ -534,7 +525,7 @@ mod tests {
         assert!(column_widths(600.0, 8.0).is_none());
         for width in [720.0, 860.0, 1100.0, 1600.0] {
             let (left, right) = column_widths(width, 8.0).unwrap();
-            assert!(left >= 400.0 && (310.0..=370.0).contains(&right));
+            assert!(left >= 400.0 && right == INSPECTOR_WIDTH);
             assert!((left + right + 8.0 - width).abs() < 0.01);
         }
     }

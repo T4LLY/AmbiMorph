@@ -1,7 +1,6 @@
 //! IR page state: slots, explicit limits and offline worker jobs.
 use super::generate;
 use crate::controllers::ir_jobs::{IrJob, describe};
-use crate::theme;
 use crate::widgets::waveform::{Cache, View};
 use crate::widgets::{caption, top_row};
 use reverb_core::audio::{BusLayout, PrepareSpec};
@@ -126,10 +125,6 @@ impl LimitsInput {
                 });
             }
         });
-        theme::note(
-            ui,
-            "Bounded audition profile; adjust explicitly if a long IR exceeds a limit.",
-        );
     }
 }
 

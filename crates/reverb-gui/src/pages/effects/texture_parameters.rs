@@ -177,7 +177,6 @@ pub(super) fn draw(ui: &mut egui::Ui, t: &mut Texture) {
             knob(ui, "Size", size_ms, 20.0, 250.0, "ms");
             knob(ui, "Sustain", sustain, 0.0, 1.0, "");
             knob(ui, "Injection", injection, 0.05, 1.0, "");
-            ui.label("1.0: continuous recirculation, not capture Freeze.");
         }
         Texture::Spatial { rate_hz, depth } => {
             Knob::new("Rate", rate_hz, Scale::log(0.02, 3.0))

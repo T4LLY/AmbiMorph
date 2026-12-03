@@ -37,7 +37,7 @@ pub(crate) fn show(
         painter.text(
             rect.left_center() + vec2(8.0, 0.0),
             Align2::LEFT_CENTER,
-            format!("{}D{}", if is_selected { "▶ " } else { "" }, i + 1),
+            format!("{}D{}", if is_selected { "› " } else { "" }, i + 1),
             font.clone(),
             palette::TEXT,
         );

@@ -48,12 +48,31 @@ pub(crate) fn ensure(ctx: &egui::Context) -> bool {
 }
 
 /// Rounded panel used for page sections.
-pub(crate) fn card() -> egui::Frame {
-    egui::Frame::new()
-        .fill(PANEL)
-        .stroke(Stroke::new(1.0, Color32::from_rgb(0x2A, 0x30, 0x38)))
-        .corner_radius(CornerRadius::same(8))
-        .inner_margin(egui::Margin::same(12))
+pub(crate) fn card() -> Card {
+    Card(
+        egui::Frame::new()
+            .fill(PANEL)
+            .stroke(Stroke::new(1.0, Color32::from_rgb(0x2A, 0x30, 0x38)))
+            .corner_radius(CornerRadius::same(8))
+            .inner_margin(egui::Margin::same(12)),
+    )
+}
+
+/// A page section that always spans the width it is given (the page or its
+/// column), so cards line up instead of shrinking to their content.
+pub(crate) struct Card(egui::Frame);
+
+impl Card {
+    pub(crate) fn show<R>(
+        self,
+        ui: &mut egui::Ui,
+        add_contents: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> egui::InnerResponse<R> {
+        self.0.show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            add_contents(ui)
+        })
+    }
 }
 
 /// Section heading inside a card.
@@ -69,13 +88,13 @@ pub(crate) fn note(ui: &mut egui::Ui, text: impl Into<String>) {
 /// Error text with a textual marker so it does not depend on colour alone.
 pub(crate) fn error(ui: &mut egui::Ui, text: &str) {
     if !text.is_empty() {
-        ui.label(egui::RichText::new(format!("✖ {text}")).color(ERROR));
+        ui.label(egui::RichText::new(format!("× {text}")).color(ERROR));
     }
 }
 
 /// Warning / informational status with a textual marker.
 pub(crate) fn warning(ui: &mut egui::Ui, text: &str) {
     if !text.is_empty() {
-        ui.label(egui::RichText::new(format!("⚠ {text}")).color(WARNING));
+        ui.label(egui::RichText::new(format!("! {text}")).color(WARNING));
     }
 }

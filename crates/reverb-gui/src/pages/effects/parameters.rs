@@ -293,7 +293,7 @@ fn table<A, B>(
                 ui.label(format!("{:>2}", i + 1));
                 row(ui, (a, b));
                 if ui
-                    .add_enabled(count > 1, egui::Button::new("✖").small())
+                    .add_enabled(count > 1, egui::Button::new("×").small())
                     .on_hover_text("Remove row")
                     .clicked()
                 {

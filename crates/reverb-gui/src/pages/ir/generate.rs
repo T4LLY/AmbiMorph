@@ -1,7 +1,6 @@
 //! Generation dialog: procedural IR, rectangular room IR and an independent
 //! FDN rendering of the current settings. Starting values are explicit test
 //! inputs (see phase-7-status.md), not product defaults.
-use crate::theme;
 use crate::widgets::{Field, caption, readout, top_row};
 use reverb_ir::offline::{NoiseBand, Procedural, Receiver, Reflection, Room, Wall};
 
@@ -120,12 +119,6 @@ impl Form {
             ui.selectable_value(&mut self.kind, Kind::Room, "Rectangular room");
             ui.selectable_value(&mut self.kind, Kind::Render, "FDN render");
         });
-        theme::note(
-            ui,
-            format!(
-                "Rate {rate} Hz (current host/preview rate). Starting values are test inputs, not product defaults."
-            ),
-        );
         top_row(ui, |ui| {
             Field::new("Length", &mut self.frames, 1..=10_000_000)
                 .unit("frames")
@@ -146,10 +139,6 @@ impl Form {
                     .speed(0.01)
                     .decimals(3)
                     .show(ui);
-                theme::note(
-                    ui,
-                    "Renders a fresh, independent instance of the current editor settings (100% wet, unity output, no Freeze). Stereo records LL, LR, RL, RR. Nonlinear or time-varying FX make this a snapshot, not an equivalent transfer function.",
-                );
             }
         }
         ui.add_enabled(can_start, egui::Button::new("Generate into selected slot"))
@@ -248,7 +237,7 @@ impl Form {
                             .speed(0.005)
                             .prefix("g "),
                     );
-                    if ui.small_button("✖").clicked() {
+                    if ui.small_button("×").clicked() {
                         remove = Some(i);
                     }
                 });
@@ -344,10 +333,6 @@ impl Form {
                 );
             }
         });
-        theme::note(
-            ui,
-            "Image-source model, single band. No diffraction, air loss or directivity. Positions must lie inside the room.",
-        );
     }
 }
 

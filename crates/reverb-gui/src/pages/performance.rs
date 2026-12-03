@@ -20,29 +20,28 @@ pub(crate) fn draw(
             model.load.clear();
         }
         if snapshot.measure {
-            egui::Grid::new("perf_load").spacing([24.0, 6.0]).show(ui, |ui| {
-                for (label, value) in [
-                    ("Current", snapshot.load),
-                    ("Peak", snapshot.peak),
-                    ("Mean (last 128 blocks)", snapshot.mean),
-                    ("P99 (last 128 blocks)", snapshot.p99),
-                ] {
-                    ui.label(label);
-                    ui.label(RichText::new(format!("{:.2}%", value * 100.0)).strong());
+            egui::Grid::new("perf_load")
+                .spacing([24.0, 6.0])
+                .show(ui, |ui| {
+                    for (label, value) in [
+                        ("Current", snapshot.load),
+                        ("Peak", snapshot.peak),
+                        ("Mean (last 128 blocks)", snapshot.mean),
+                        ("P99 (last 128 blocks)", snapshot.p99),
+                    ] {
+                        ui.label(label);
+                        ui.label(RichText::new(format!("{:.2}%", value * 100.0)).strong());
+                        ui.end_row();
+                    }
+                    ui.label("Overloads");
+                    ui.label(RichText::new(snapshot.overloads.to_string()).strong());
                     ui.end_row();
-                }
-                ui.label("Overloads");
-                ui.label(RichText::new(snapshot.overloads.to_string()).strong());
-                ui.end_row();
-            });
+                });
             if snapshot.load > 1.0 {
                 theme::error(ui, "Overload: the last block took longer than real time");
             }
             ui.add_space(4.0);
             model.load.show(ui, 110.0);
-            theme::note(ui, "History sampled by the editor every 100 ms (last 12 s). Approximate snapshot, not a benchmark.");
-        } else {
-            theme::note(ui, "Measurement is off; no load values are shown.");
         }
     });
     ui.add_space(8.0);
@@ -63,17 +62,17 @@ pub(crate) fn draw(
                 ui.label("Fault protection");
                 if snapshot.fault {
                     ui.label(
-                        RichText::new("✖ DSP fault: wet feedback protected").color(palette::ERROR),
+                        RichText::new("× DSP fault: wet feedback protected").color(palette::ERROR),
                     );
                 } else {
-                    ui.label("● OK");
+                    ui.label("• OK");
                 }
                 ui.end_row();
                 ui.label("Graph update");
                 ui.label(if snapshot.pending {
-                    "◌ Preparing / waiting"
+                    "• Preparing / waiting"
                 } else {
-                    "● Idle"
+                    "• Idle"
                 });
                 ui.end_row();
                 ui.label("Audio transition");
@@ -84,14 +83,6 @@ pub(crate) fn draw(
                 });
                 ui.end_row();
             });
-        theme::note(
-            ui,
-            "Total graph memory and live per-module profiling are not measured. Use the isolated FX benchmark below.",
-        );
-        theme::note(
-            ui,
-            "Quality is manual: overload never reduces the line count or disables effects.",
-        );
     });
     ui.add_space(8.0);
     super::diagnostics::fx_benchmark(ui, &mut model.diagnostics, snapshot, model.selection.chain);

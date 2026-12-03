@@ -175,7 +175,7 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
                 changed |= frames_field(ui, "End (exclusive)", end, rate);
             });
         }
-        Edit::Reverse => theme::note(ui, "Reverses each channel in time."),
+        Edit::Reverse | Edit::NormalizePeak => {}
         Edit::Stretch(config) => {
             top_row(ui, |ui| {
                 changed |= Field::new("Duration ratio", &mut config.ratio, 0.25..=4.0)
@@ -204,22 +204,13 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
                     .show(ui)
                     .changed();
             });
-            theme::note(
-                ui,
-                "Offline WSOLA-style stretch; preserves local pitch, with shared channel alignment.",
-            );
         }
         Edit::Envelope { fade_in, fade_out } => {
             top_row(ui, |ui| {
                 changed |= frames_field(ui, "Fade in", fade_in, rate);
                 changed |= frames_field(ui, "Fade out", fade_out, rate);
             });
-            theme::note(ui, "Linear fades in frames of the stage they apply to.");
         }
-        Edit::NormalizePeak => theme::note(
-            ui,
-            "Normalize the shared peak to 0 dBFS (preserves channel balance).",
-        ),
         Edit::GainDb(db) => {
             changed |= Field::new("Gain", db, -60.0..=24.0)
                 .unit("dB")
@@ -232,10 +223,6 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
         Edit::BandGain { edges_hz, gains } => {
             changed |= band_edges(ui, edges_hz, gains, 1.0);
             changed |= list_f64(ui, "Gains", gains, 0.0..=4.0, "×");
-            theme::note(
-                ui,
-                "Static per-band amplitude gains through the complementary filter bank.",
-            );
         }
         Edit::SpectralDecay {
             edges_hz,
@@ -262,10 +249,6 @@ pub(crate) fn step_editor(ui: &mut egui::Ui, edit: &mut Edit, rate: u32) -> bool
                 changed = true;
             }
             changed |= analysis_editor(ui, analysis);
-            theme::note(
-                ui,
-                "Measured-to-target correction per band. Re-measure the result; exact RT60 is not guaranteed.",
-            );
         }
     }
     changed

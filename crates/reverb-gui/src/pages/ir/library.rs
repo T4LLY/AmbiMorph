@@ -111,7 +111,6 @@ impl Library {
             self.entries.clear();
             self.refresh(prefs.prefs.ir_folders.clone());
         }
-        ui.label("Folder contents only (non-recursive). Select a WAV to load & audition.");
         ui.horizontal(|ui| {
             ui.add(egui::TextEdit::singleline(&mut self.query).hint_text("Search WAVs"));
             ui.checkbox(&mut self.favorites_only, "Favorites");
@@ -168,12 +167,8 @@ impl Library {
                             {
                                 picked = Some(i);
                             }
-                            let star = if prefs.prefs.ir_favorites.contains(path) {
-                                "★"
-                            } else {
-                                "☆"
-                            };
-                            if ui.small_button(star).clicked() {
+                            let on = prefs.prefs.ir_favorites.contains(path);
+                            if crate::widgets::favorite::toggle(ui, on).clicked() {
                                 favorite = Some(path.clone());
                             }
                         });

@@ -26,45 +26,46 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 model.prefs.prefs.gui_scale = scale;
             }
         });
-        theme::note(
-            ui,
-            "Stored in the editor preferences and restored when the editor opens.",
-        );
         theme::error(ui, &model.prefs.error.clone());
     });
     ui.add_space(8.0);
     theme::card().show(ui, |ui| {
         theme::heading(ui, "Host");
-        egui::Grid::new("settings_host").spacing([24.0, 6.0]).show(ui, |ui| {
-            ui.label("Sample rate");
-            ui.label(format!(
-                "{:.0} Hz{}",
-                snapshot.spec.sample_rate(),
-                if snapshot.active { "" } else { " (inactive: 48 kHz preview validation)" }
-            ));
-            ui.end_row();
-            ui.label("Max block size");
-            ui.label(format!("{} samples", snapshot.spec.max_block_size()));
-            ui.end_row();
-            ui.label("Bus");
-            ui.label(match snapshot.spec.layout() {
-                BusLayout::MonoToStereo => "Mono → Stereo",
-                BusLayout::StereoToStereo => "Stereo → Stereo",
+        egui::Grid::new("settings_host")
+            .spacing([24.0, 6.0])
+            .show(ui, |ui| {
+                ui.label("Sample rate");
+                ui.label(format!(
+                    "{:.0} Hz{}",
+                    snapshot.spec.sample_rate(),
+                    if snapshot.active {
+                        ""
+                    } else {
+                        " (inactive: 48 kHz preview validation)"
+                    }
+                ));
+                ui.end_row();
+                ui.label("Max block size");
+                ui.label(format!("{} samples", snapshot.spec.max_block_size()));
+                ui.end_row();
+                ui.label("Bus");
+                ui.label(match snapshot.spec.layout() {
+                    BusLayout::MonoToStereo => "Mono › Stereo",
+                    BusLayout::StereoToStereo => "Stereo › Stereo",
+                });
+                ui.end_row();
+                ui.label("Reported latency");
+                ui.label("0 samples");
+                ui.end_row();
+                ui.label("Host parameters");
+                ui.label("Output gain, Bypass, Modulation depth");
+                ui.end_row();
             });
-            ui.end_row();
-            ui.label("Reported latency");
-            ui.label("0 samples (wet delays and pre-delay are intentional)");
-            ui.end_row();
-            ui.label("Host parameters");
-            ui.label("Output gain and bypass (automatable); graph settings are saved in the DAW state");
-            ui.end_row();
-        });
     });
     ui.add_space(8.0);
     theme::card().show(ui, |ui| {
         theme::heading(ui, "Quality and resources");
-        theme::note(ui, "Quality is manual. Overload never reduces the line count or disables effects automatically.");
-        caption(ui, "IR preview resource limits (shared with the IR page)");
+        caption(ui, "IR preview limits");
         model.ir.limits.show(ui);
     });
     ui.add_space(8.0);
@@ -100,27 +101,5 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 model.presets.library.set_dir(model.prefs.preset_dir());
             }
         });
-        theme::note(
-            ui,
-            "Presets are plain AmbiMorph preset JSON files; the name is the file name.",
-        );
     });
-    ui.add_space(8.0);
-    egui::CollapsingHeader::new("Developer details")
-        .id_salt("settings_dev")
-        .show(ui, |ui| {
-            ui.label(format!("Host message: {}", snapshot.message));
-            ui.label(format!("Graph pending: {}", snapshot.pending));
-            ui.label(format!(
-                "Freeze request/status: {}/{}",
-                snapshot.freeze_request, snapshot.freeze_status
-            ));
-            ui.label(format!(
-                "Editor config folder: {}",
-                model
-                    .prefs
-                    .config_dir()
-                    .map_or_else(|| "(none)".into(), |d| d.display().to_string())
-            ));
-        });
 }

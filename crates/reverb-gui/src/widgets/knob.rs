@@ -7,7 +7,8 @@ use crate::theme::palette;
 use egui::{Color32, Key, Sense, Stroke, Vec2, pos2, vec2};
 use std::f32::consts::PI;
 
-const KNOB_WIDTH: f32 = 84.0;
+/// Default cell width; rows that should fill their width pass a wider one.
+pub(crate) const KNOB_WIDTH: f32 = 84.0;
 const DIAL_SIZE: f32 = 52.0;
 
 /// Value mapping between a parameter range and the unit interval.
@@ -77,6 +78,7 @@ pub(crate) struct Knob<'a> {
     enabled: bool,
     tooltip: Option<&'a str>,
     display: f32,
+    width: f32,
 }
 
 impl<'a> Knob<'a> {
@@ -91,6 +93,7 @@ impl<'a> Knob<'a> {
             enabled: true,
             tooltip: None,
             display: 1.0,
+            width: KNOB_WIDTH,
         }
     }
     pub fn unit(mut self, unit: &'a str) -> Self {
@@ -114,6 +117,11 @@ impl<'a> Knob<'a> {
         self.tooltip = Some(text);
         self
     }
+    /// Cell width; the dial keeps its size, centred in the cell.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = width.max(DIAL_SIZE);
+        self
+    }
     /// Display multiplier for the numeric field (e.g. 100 for ratio → %).
     pub fn display_factor(mut self, factor: f32) -> Self {
         self.display = factor;
@@ -132,14 +140,14 @@ impl<'a> Knob<'a> {
             enabled,
             tooltip,
             display,
+            width,
         } = self;
         // Reserve the outer rectangle in the parent before laying out any
         // children. Centering and DragValue's intrinsic size must not expand
         // the parent row. Let egui handle wrapping the reserved cell.
         let font_id = egui::TextStyle::Small.resolve(ui.style());
-        let label_galley = ui.fonts_mut(|fonts| {
-            fonts.layout(label.to_owned(), font_id, palette::TEXT_DIM, KNOB_WIDTH)
-        });
+        let label_galley =
+            ui.fonts_mut(|fonts| fonts.layout(label.to_owned(), font_id, palette::TEXT_DIM, width));
         let field_height = ui.spacing().interact_size.y.max(
             ui.text_style_height(&egui::TextStyle::Monospace)
                 .max(ui.text_style_height(&egui::TextStyle::Button))
@@ -150,7 +158,7 @@ impl<'a> Knob<'a> {
             + field_height
             + 2.0 * ui.spacing().item_spacing.y
             + 2.0;
-        let (cell, _) = ui.allocate_exact_size(vec2(KNOB_WIDTH, height), Sense::hover());
+        let (cell, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(cell)

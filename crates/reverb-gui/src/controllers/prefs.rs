@@ -64,9 +64,6 @@ impl PrefsStore {
     fn file(&self) -> Option<PathBuf> {
         self.dir.as_ref().map(|d| d.join("editor.json"))
     }
-    pub fn config_dir(&self) -> Option<&Path> {
-        self.dir.as_deref()
-    }
     /// Library folder: explicit choice, else `<config>/Presets`.
     pub fn preset_dir(&self) -> Option<PathBuf> {
         self.prefs

@@ -42,7 +42,14 @@ pub(crate) fn draw(
                 .color(palette::TEXT_DIM),
             );
         });
-        decay_curve::show(ui, &mut draft.decay, rate, selected, 280.0, measured.map(|r| r.bands.as_slice()));
+        decay_curve::show(
+            ui,
+            &mut draft.decay,
+            rate,
+            selected,
+            280.0,
+            measured.map(|r| r.bands.as_slice()),
+        );
         ui.horizontal_wrapped(|ui| {
             let add = ui.add_enabled(
                 draft.decay.points.len() < MAX_DECAY_POINTS,
@@ -60,16 +67,6 @@ pub(crate) fn draw(
             }
             if draft.decay.points.len() >= MAX_DECAY_POINTS {
                 theme::warning(ui, "Point limit reached");
-            }
-            theme::note(
-                ui,
-                "Green: target RT60. Blue segments: offline band estimates when available, not a continuous measured curve.",
-            );
-            if selected.is_none() {
-                theme::note(
-                    ui,
-                    "Select a point on the graph to edit it numerically. Double-click the graph to add a point; drag to move; wheel changes Q; right-click for shape, bypass and delete.",
-                );
             }
         });
     });

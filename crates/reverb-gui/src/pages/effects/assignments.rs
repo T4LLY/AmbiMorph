@@ -41,10 +41,6 @@ pub(super) fn draw(
     module: &mut usize,
 ) {
     theme::heading(ui, "Line assignments");
-    theme::note(
-        ui,
-        "Feedback FX per delay line. Click a cell to route the line through that chain; click a lit cell again for No FX.",
-    );
     ui.add_space(4.0);
     let lines = draft.network.lines.count();
     let chains = draft.chains.definitions.len();
@@ -57,12 +53,6 @@ pub(super) fn draw(
                 row_ui(ui, draft, row, lines, selected, module);
             }
         });
-    if chains == 0 {
-        theme::note(
-            ui,
-            "No chains yet: add one with + Chain above, then route lines here.",
-        );
-    }
 }
 
 fn header(ui: &mut egui::Ui, draft: &Settings, lines: usize) {
@@ -123,7 +113,7 @@ fn row_ui(
                 (false, _, _) => format!(
                     "{name} contains Wet FX-only modules; assign it in Wet FX routing above."
                 ),
-                (true, true, Some(_)) => format!("D{} → {name}. Click for No FX.", line + 1),
+                (true, true, Some(_)) => format!("D{} › {name}. Click for No FX.", line + 1),
                 (true, true, None) => format!("D{}: No FX", line + 1),
                 (true, false, Some(_)) => format!("Route D{} through {name}", line + 1),
                 (true, false, None) => format!("Remove D{}'s FX", line + 1),

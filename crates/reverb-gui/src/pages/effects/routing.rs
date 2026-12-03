@@ -53,8 +53,4 @@ pub(super) fn draw(ui: &mut egui::Ui, draft: &mut Settings) {
             });
         }
     });
-    theme::note(
-        ui,
-        "Parallel adds its processed input to the wet output. Chain Mix is return level; start low. All routes share the existing chain library.",
-    );
 }

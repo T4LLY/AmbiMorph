@@ -63,20 +63,14 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     let rate = snapshot.spec.sample_rate().round() as u32;
 
     theme::card().show(ui, |ui| {
-        ui.horizontal_wrapped(|ui| {
-            theme::heading(ui, "Impulse Response");
-            ui.label(
-                RichText::new("Edited IR is auditioned after preparation; embedding is optional")
-                    .color(palette::WARNING),
-            );
-        });
+        theme::heading(ui, "Impulse Response");
         ui.horizontal_wrapped(|ui| {
             for id in [SlotId::A, SlotId::B, SlotId::Morph] {
                 let slot = &page.slots[id.index()];
                 let mark = if slot.job.is_some() {
-                    " ◌"
+                    " …"
                 } else if slot.original.is_some() {
-                    " ●"
+                    " •"
                 } else {
                     ""
                 };
@@ -100,12 +94,11 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
         }
         if page.active != SlotId::Morph {
             let ready = page.picker.is_none() && page.slots[page.active.index()].job.is_none();
-            caption(ui, "WAV file (or drop a .wav onto the editor)");
             ui.horizontal_wrapped(|ui| {
                 ui.add_enabled(
                     ready,
                     egui::TextEdit::singleline(&mut page.path)
-                        .desired_width((ui.available_width() - 240.0).clamp(100.0, 520.0))
+                        .desired_width((ui.available_width() - 240.0).max(100.0))
                         .hint_text("Absolute path to a .wav file"),
                 );
                 if ui
@@ -149,20 +142,16 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     let active = page.active;
     theme::card().show(ui, |ui| {
         let slot = &mut page.slots[active.index()];
-        if active == SlotId::Morph {
-            theme::note(ui, "Offline Morph result only. Select A/B for live audition.");
-        }
         ui.horizontal_wrapped(|ui| {
             theme::heading(ui, active.label());
             if let Some(asset) = &slot.original {
                 ui.label(
                     RichText::new(format!(
-                        "{} · {} ch · {:.2} s · {} Hz · ID {:016x}",
+                        "{} · {} ch · {:.2} s · {} Hz",
                         slot.source,
                         asset.channels().len(),
                         asset.frames() as f64 / f64::from(asset.sample_rate()),
                         asset.sample_rate(),
-                        asset.content_id()
                     ))
                     .small()
                     .color(palette::TEXT_DIM),
@@ -179,15 +168,13 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             });
         }
         theme::error(ui, &slot.error);
-        if slot.failed_edits.as_ref() == Some(&slot.edits) && ui.button("Retry recipe render").clicked() {
+        if slot.failed_edits.as_ref() == Some(&slot.edits)
+            && ui.button("Retry recipe render").clicked()
+        {
             slot.failed_edits = None;
             slot.changed_at = now;
         }
         let Some(original) = slot.original.clone() else {
-            theme::note(ui, match active {
-                SlotId::Morph => "Morph IR A and IR B below to create a result.",
-                _ => "Load a WAV or generate an IR into this slot.",
-            });
             return;
         };
         ui.horizontal(|ui| {
@@ -213,11 +200,17 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 rate: original.sample_rate(),
                 color: palette::SECONDARY,
             };
-            if waveform::show(ui, &wave, &mut page.cache, &mut page.view, Some(&mut handles), 220.0) {
+            if waveform::show(
+                ui,
+                &wave,
+                &mut page.cache,
+                &mut page.view,
+                Some(&mut handles),
+                220.0,
+            ) {
                 recipe::apply_handles(&mut slot.edits, handles, frames);
                 slot.changed_at = now;
             }
-            theme::note(ui, "Handles edit the leading Trim step and the Fade step that follows it (inserted when first moved).");
         } else {
             let shown = slot.result.clone().unwrap_or_else(|| Arc::clone(&original));
             let wave = Waveform {
@@ -228,7 +221,14 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             };
             waveform::show(ui, &wave, &mut page.cache, &mut page.view, None, 220.0);
             if slot.needs_render() {
-                theme::note(ui, if slot.failed_edits.as_ref() == Some(&slot.edits) { "Recipe not applied; previous preview retained" } else { "Recipe changed — rendering preview…" });
+                theme::note(
+                    ui,
+                    if slot.failed_edits.as_ref() == Some(&slot.edits) {
+                        "Recipe not applied; previous preview retained"
+                    } else {
+                        "Recipe changed — rendering preview…"
+                    },
+                );
             }
         }
     });
@@ -241,7 +241,6 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             let rate = slot.original.as_ref().map_or(48_000, |a| a.sample_rate());
             let frames = slot.original.as_ref().map_or(1, |a| a.frames());
             theme::heading(ui, "Non-destructive edit recipe");
-            theme::note(ui, "Steps run in this order on a copy of the original; the original is never modified.");
             let mut remove = None;
             let mut swap = None;
             let count = slot.edits.len();
@@ -256,13 +255,13 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(format!("{}. {}", i + 1, recipe::step_name(edit))).strong());
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if ui.small_button("✖").on_hover_text("Remove step").clicked() {
+                                    if ui.small_button("×").on_hover_text("Remove step").clicked() {
                                         remove = Some(i);
                                     }
-                                    if ui.add_enabled(i + 1 < count, egui::Button::new("▼").small()).clicked() {
+                                    if ui.add_enabled(i + 1 < count, egui::Button::new("Down").small()).clicked() {
                                         swap = Some((i, i + 1));
                                     }
-                                    if ui.add_enabled(i > 0, egui::Button::new("▲").small()).clicked() {
+                                    if ui.add_enabled(i > 0, egui::Button::new("Up").small()).clicked() {
                                         swap = Some((i, i - 1));
                                     }
                                 });
@@ -295,7 +294,6 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             egui::CollapsingHeader::new("Advanced: recipe JSON")
                 .id_salt("ir_recipe_json")
                 .show(ui, |ui| {
-                    theme::note(ui, "Internal recipe format (bound to the original's content ID and algorithm version).");
                     ui.horizontal(|ui| {
                         if ui.button("Export").clicked()
                             && let Some(original) = &slot.original
@@ -340,99 +338,123 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
     }
 
     egui::CollapsingHeader::new("Advanced: Generate and analyze IR").show(ui, |ui| {
-    ui.columns_const(|[left, right]| {
-        theme::card().show(left, |ui| {
-            theme::heading(ui, "Generate");
-            let can_start = page.active != SlotId::Morph && page.slots[page.active.index()].job.is_none();
-            if page.generate.show(ui, rate.max(1), can_start) {
-                start_generation(page, &draft, snapshot.spec, rate);
-            }
-        });
-        theme::card().show(right, |ui| {
-            theme::heading(ui, "Band decay analysis (estimate)");
-            edges_row(ui, &mut page.analysis_edges);
-            recipe::analysis_editor(ui, &mut page.analysis);
-            let target = page.active;
-            let result = page.slots[target.index()].result.clone();
-            if ui
-                .add_enabled(result.is_some() && page.slots[target.index()].job.is_none(), egui::Button::new("Analyze shown result"))
-                .clicked()
-                && let Some(asset) = result
-            {
-                let edges = page.analysis_edges.clone();
-                let config = page.analysis;
-                page.start(target, "analysis", move |job| {
-                    analyze(&asset, &edges, config, job)
-                        .map(Output::Analysis)
-                        .map_err(describe)
-                });
-            }
-            if let Some(bands) = &page.slots[target.index()].analysis {
-                egui::Grid::new("ir_analysis").striped(true).show(ui, |ui| {
-                    ui.label("Band");
-                    ui.label("Estimated RT60");
-                    ui.label("R²");
-                    ui.end_row();
-                    for (i, band) in bands.iter().enumerate() {
-                        ui.label((i + 1).to_string());
-                        ui.label(band.rt60_seconds.map_or_else(|| "unmeasurable".into(), |s| format!("{s:.3} s")));
-                        ui.label(band.r_squared.map_or_else(|| "—".into(), |r| format!("{r:.3}")));
+        ui.columns_const(|[left, right]| {
+            theme::card().show(left, |ui| {
+                theme::heading(ui, "Generate");
+                let can_start =
+                    page.active != SlotId::Morph && page.slots[page.active.index()].job.is_none();
+                if page.generate.show(ui, rate.max(1), can_start) {
+                    start_generation(page, &draft, snapshot.spec, rate);
+                }
+            });
+            theme::card().show(right, |ui| {
+                theme::heading(ui, "Band decay analysis (estimate)");
+                edges_row(ui, &mut page.analysis_edges);
+                recipe::analysis_editor(ui, &mut page.analysis);
+                let target = page.active;
+                let result = page.slots[target.index()].result.clone();
+                if ui
+                    .add_enabled(
+                        result.is_some() && page.slots[target.index()].job.is_none(),
+                        egui::Button::new("Analyze shown result"),
+                    )
+                    .clicked()
+                    && let Some(asset) = result
+                {
+                    let edges = page.analysis_edges.clone();
+                    let config = page.analysis;
+                    page.start(target, "analysis", move |job| {
+                        analyze(&asset, &edges, config, job)
+                            .map(Output::Analysis)
+                            .map_err(describe)
+                    });
+                }
+                if let Some(bands) = &page.slots[target.index()].analysis {
+                    egui::Grid::new("ir_analysis").striped(true).show(ui, |ui| {
+                        ui.label("Band");
+                        ui.label("Estimated RT60");
+                        ui.label("R²");
                         ui.end_row();
-                    }
-                });
-            }
-            theme::note(ui, "Schroeder regression estimates, not targets. Truncated or noisy IRs bias the fit; no noise-floor compensation.");
+                        for (i, band) in bands.iter().enumerate() {
+                            ui.label((i + 1).to_string());
+                            ui.label(
+                                band.rt60_seconds
+                                    .map_or_else(|| "unmeasurable".into(), |s| format!("{s:.3} s")),
+                            );
+                            ui.label(
+                                band.r_squared
+                                    .map_or_else(|| "—".into(), |r| format!("{r:.3}")),
+                            );
+                            ui.end_row();
+                        }
+                    });
+                }
+            });
         });
-    });
     });
     ui.add_space(8.0);
     egui::CollapsingHeader::new("Advanced: offline IR morph").show(ui, |ui| {
-    theme::card().show(ui, |ui| {
-        theme::heading(ui, "Morph IR A ↔ IR B");
-        let form = &mut page.morph;
-        top_row(ui, |ui| {
-            Field::new("Delay A", &mut form.delay_a, 0..=10_000_000).unit("frames").speed(1.0).show(ui);
-            Field::new("Gain A", &mut form.gain_a, 0.0..=4.0).speed(0.005).decimals(3).show(ui);
-            ui.vertical(|ui| {
-                caption(ui, "Polarity A");
-                ui.checkbox(&mut form.invert_a, "Invert");
+        theme::card().show(ui, |ui| {
+            theme::heading(ui, "Morph IR A / IR B");
+            let form = &mut page.morph;
+            top_row(ui, |ui| {
+                Field::new("Delay A", &mut form.delay_a, 0..=10_000_000)
+                    .unit("frames")
+                    .speed(1.0)
+                    .show(ui);
+                Field::new("Gain A", &mut form.gain_a, 0.0..=4.0)
+                    .speed(0.005)
+                    .decimals(3)
+                    .show(ui);
+                ui.vertical(|ui| {
+                    caption(ui, "Polarity A");
+                    ui.checkbox(&mut form.invert_a, "Invert");
+                });
+                Field::new("Delay B", &mut form.delay_b, 0..=10_000_000)
+                    .unit("frames")
+                    .speed(1.0)
+                    .show(ui);
+                Field::new("Gain B", &mut form.gain_b, 0.0..=4.0)
+                    .speed(0.005)
+                    .decimals(3)
+                    .show(ui);
+                ui.vertical(|ui| {
+                    caption(ui, "Polarity B");
+                    ui.checkbox(&mut form.invert_b, "Invert");
+                });
+                Field::new("Amount (A › B)", &mut form.amount, 0.0..=1.0)
+                    .speed(0.005)
+                    .decimals(3)
+                    .show(ui);
             });
-            Field::new("Delay B", &mut form.delay_b, 0..=10_000_000).unit("frames").speed(1.0).show(ui);
-            Field::new("Gain B", &mut form.gain_b, 0.0..=4.0).speed(0.005).decimals(3).show(ui);
-            ui.vertical(|ui| {
-                caption(ui, "Polarity B");
-                ui.checkbox(&mut form.invert_b, "Invert");
-            });
-            Field::new("Amount (A→B)", &mut form.amount, 0.0..=1.0).speed(0.005).decimals(3).show(ui);
+            let a = page.slots[SlotId::A.index()].result.clone();
+            let b = page.slots[SlotId::B.index()].result.clone();
+            let ready =
+                a.is_some() && b.is_some() && page.slots[SlotId::Morph.index()].job.is_none();
+            if ui
+                .add_enabled(ready, egui::Button::new("Morph into Morph result"))
+                .on_disabled_hover_text("Prepare IR A and IR B first")
+                .clicked()
+                && let (Some(a), Some(b)) = (a, b)
+            {
+                let sign = |invert: bool| if invert { -1.0 } else { 1.0 };
+                let alignment = Alignment {
+                    delay_a: form.delay_a,
+                    delay_b: form.delay_b,
+                    gain_a: form.gain_a * sign(form.invert_a),
+                    gain_b: form.gain_b * sign(form.invert_b),
+                };
+                let amount = form.amount;
+                page.start(SlotId::Morph, "morph", move |job| {
+                    let asset = morph(&a, &b, alignment, amount, job).map_err(describe)?;
+                    Ok(Output::Source {
+                        asset: Arc::new(asset),
+                        source: format!("Morph A/B {:.0}%", amount * 100.0),
+                    })
+                });
+                page.active = SlotId::Morph;
+            }
         });
-        let a = page.slots[SlotId::A.index()].result.clone();
-        let b = page.slots[SlotId::B.index()].result.clone();
-        let ready = a.is_some() && b.is_some() && page.slots[SlotId::Morph.index()].job.is_none();
-        if ui
-            .add_enabled(ready, egui::Button::new("Morph into Morph result"))
-            .on_disabled_hover_text("Prepare IR A and IR B first")
-            .clicked()
-            && let (Some(a), Some(b)) = (a, b)
-        {
-            let sign = |invert: bool| if invert { -1.0 } else { 1.0 };
-            let alignment = Alignment {
-                delay_a: form.delay_a,
-                delay_b: form.delay_b,
-                gain_a: form.gain_a * sign(form.invert_a),
-                gain_b: form.gain_b * sign(form.invert_b),
-            };
-            let amount = form.amount;
-            page.start(SlotId::Morph, "morph", move |job| {
-                let asset = morph(&a, &b, alignment, amount, job).map_err(describe)?;
-                Ok(Output::Source {
-                    asset: Arc::new(asset),
-                    source: format!("Morph A/B {:.0}%", amount * 100.0),
-                })
-            });
-            page.active = SlotId::Morph;
-        }
-        theme::note(ui, "Offline linear interpolation of the aligned processed IRs. Requires equal sample rate and channel layout; no continuous live morph.");
-    });
     });
     if !page.message.is_empty() {
         theme::note(ui, page.message.clone());

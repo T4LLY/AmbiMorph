@@ -117,10 +117,6 @@ fn chains_panel(
         }
     });
     if draft.chains.definitions.is_empty() {
-        theme::note(
-            ui,
-            "No FX chains. Add a chain, then assign it to lines in Network or below.",
-        );
         return;
     }
     *chain = (*chain).min(draft.chains.definitions.len() - 1);
@@ -203,8 +199,7 @@ fn chains_panel(
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     ui.dnd_drag_source(ui.scope_id().with(("fx_drag", i)), Dragged(i), |ui| {
-                        ui.label(RichText::new("≡").size(18.0).color(palette::TEXT_DIM))
-                            .on_hover_text("Drag to reorder");
+                        grip(ui).on_hover_text("Drag to reorder");
                     });
                     let title = ui
                         .add(
@@ -222,7 +217,7 @@ fn chains_panel(
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .small_button("✖")
+                            .small_button("×")
                             .on_hover_text("Remove module")
                             .clicked()
                         {
@@ -314,10 +309,6 @@ fn chains_panel(
             format!("At most {MAX_MODULES_PER_CHAIN} modules per chain"),
         );
     }
-    theme::note(
-        ui,
-        "Texture / high-cost FX: assign to Pre, Post or Parallel below. Experimental; not certified for Feedback.",
-    );
 }
 
 fn module_panel(
@@ -329,12 +320,10 @@ fn module_panel(
 ) {
     let Some(definition) = draft.chains.definitions.get_mut(chain) else {
         theme::heading(ui, "Module");
-        theme::note(ui, "Select or add a chain.");
         return;
     };
     if definition.modules.is_empty() {
         theme::heading(ui, "Module");
-        theme::note(ui, "This chain has no modules. Use + Add Effect.");
         return;
     }
     *module = (*module).min(definition.modules.len() - 1);
@@ -379,14 +368,23 @@ fn module_panel(
         definition.modules.insert(*module + 1, copy);
         *module += 1;
     }
-    theme::note(
-        ui,
-        "Feedback FX use gain compensation; Pre/Post/Parallel use uncompensated stereo processing and graph transitions. Block and grain delays are intentional wet-path delays.",
-    );
-    theme::note(
-        ui,
-        "Save or load this chain/module as a partial preset in Presets (FX Chain / Module scope).",
-    );
+}
+
+/// Drag handle: three short bars (the fonts have no "≡" glyph).
+fn grip(ui: &mut egui::Ui) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(egui::vec2(12.0, 18.0), Sense::hover());
+    let stroke = egui::Stroke::new(1.5, palette::TEXT_DIM);
+    for dy in [-4.0, 0.0, 4.0] {
+        let y = rect.center().y + dy;
+        ui.painter().line_segment(
+            [
+                egui::pos2(rect.left() + 1.0, y),
+                egui::pos2(rect.right() - 1.0, y),
+            ],
+            stroke,
+        );
+    }
+    response
 }
 
 #[cfg(test)]

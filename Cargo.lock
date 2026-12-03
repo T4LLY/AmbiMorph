@@ -1987,7 +1987,7 @@ checksum = "19b30a45b0cd0bcca8037f3d0dc3421eaf95327a17cad11964fb8179b4fc4832"
 
 [[package]]
 name = "reverb-benchmarks"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "reverb-core",
  "reverb-effects",
@@ -1999,14 +1999,14 @@ dependencies = [
 
 [[package]]
 name = "reverb-convolution"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "reverb-core"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "reverb-parameters",
  "serde",
@@ -2014,7 +2014,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-effects"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "reverb-core",
  "reverb-parameters",
@@ -2023,7 +2023,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-engine"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "reverb-core",
  "reverb-effects",
@@ -2033,7 +2033,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-gui"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "egui",
  "reverb-core",
@@ -2050,7 +2050,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-hybrid"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "reverb-convolution",
  "reverb-core",
@@ -2063,7 +2063,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-ir"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "serde",
  "serde_json",
@@ -2071,14 +2071,14 @@ dependencies = [
 
 [[package]]
 name = "reverb-parameters"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "reverb-plugin"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "egui",
  "egui-wgpu",
@@ -2094,7 +2094,7 @@ dependencies = [
 
 [[package]]
 name = "reverb-presets"
-version = "0.1.26"
+version = "0.1.27"
 dependencies = [
  "reverb-core",
  "reverb-effects",

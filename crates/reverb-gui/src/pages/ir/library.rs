@@ -1,10 +1,9 @@
 //! Bounded, non-recursive folder index. No WAV decoding on the GUI thread.
 use crate::controllers::ir_jobs::{IrJob, describe};
-use crate::controllers::prefs::PrefsStore;
+use crate::controllers::prefs::{Field, MAX_IR_FOLDERS, PrefsStore};
 use reverb_ir::offline::Limits;
 use std::path::{Path, PathBuf};
 
-const MAX_FOLDERS: usize = 16;
 const MAX_ENTRIES: u64 = 20_000;
 
 #[derive(Default)]
@@ -38,7 +37,7 @@ impl Library {
             },
             move |job| {
                 let mut paths = Vec::new();
-                for folder in folders.into_iter().take(MAX_FOLDERS) {
+                for folder in folders.into_iter().take(MAX_IR_FOLDERS) {
                     for entry in std::fs::read_dir(folder).map_err(|e| e.to_string())? {
                         job.step(1).map_err(describe)?;
                         let entry = entry.map_err(|e| e.to_string())?;
@@ -84,10 +83,10 @@ impl Library {
                 if !path.is_absolute() {
                     self.error = "Enter an absolute folder path".into();
                 } else if !prefs.prefs.ir_folders.contains(&path)
-                    && prefs.prefs.ir_folders.len() < MAX_FOLDERS
+                    && prefs.prefs.ir_folders.len() < MAX_IR_FOLDERS
                 {
                     prefs.prefs.ir_folders.push(path);
-                    prefs.save();
+                    prefs.save(Field::IrFolders);
                     self.folder.clear();
                     self.refresh(prefs.prefs.ir_folders.clone());
                 }
@@ -107,7 +106,7 @@ impl Library {
         }
         if let Some(i) = remove {
             prefs.prefs.ir_folders.remove(i);
-            prefs.save();
+            prefs.save(Field::IrFolders);
             self.entries.clear();
             self.refresh(prefs.prefs.ir_folders.clone());
         }
@@ -179,7 +178,7 @@ impl Library {
             if !prefs.prefs.ir_favorites.remove(&path) {
                 prefs.prefs.ir_favorites.insert(path);
             }
-            prefs.save();
+            prefs.save(Field::IrFavorites);
         }
         if !self.error.is_empty() {
             crate::theme::error(ui, &self.error);

@@ -1,5 +1,6 @@
 //! File-based preset library. Files use the existing `Preset` JSON schema
 //! unchanged; the display name is the file stem (design.md §10).
+use super::atomic_file;
 use reverb_presets::{Preset, Scope};
 use std::path::{Path, PathBuf};
 
@@ -64,14 +65,30 @@ pub(crate) fn sanitize(name: &str) -> Option<String> {
     if trimmed.is_empty() {
         return None;
     }
-    let upper = trimmed.to_ascii_uppercase();
-    let base = upper.split('.').next().unwrap_or("");
-    let reserved = ["CON", "PRN", "AUX", "NUL"].contains(&base)
-        || ((base.starts_with("COM") || base.starts_with("LPT"))
-            && base.len() == 4
-            && base.as_bytes()[3].is_ascii_digit());
+    let base = trimmed
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim_end_matches(' ');
+    let upper = base.to_ascii_uppercase();
+    let reserved = matches!(
+        upper.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+    ) || ["COM", "LPT"].into_iter().any(|prefix| {
+        upper.strip_prefix(prefix).is_some_and(|suffix| {
+            matches!(
+                suffix,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+    });
     if reserved {
-        return Some(format!("{trimmed}_"));
+        // The device name must be changed before the first extension.
+        let mut escaped = trimmed;
+        let index = escaped.find('.').unwrap_or(escaped.len());
+        escaped.insert(index, '_');
+        let escaped: String = escaped.chars().take(MAX_NAME).collect();
+        return Some(escaped.trim_end_matches(['.', ' ']).to_owned());
     }
     Some(trimmed)
 }
@@ -159,16 +176,12 @@ impl Library {
                 "Preset exceeds the existing 4 MiB file limit".into(),
             ));
         }
-        if let Some(parent) = path.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| SaveError::Failed(e.to_string()))?;
-        }
-        // Write a sibling temporary file first so a failed write never
-        // truncates an existing preset.
-        let temporary = path.with_extension("json.tmp");
-        std::fs::write(&temporary, json).map_err(|e| SaveError::Failed(e.to_string()))?;
-        std::fs::rename(&temporary, &path).map_err(|e| {
-            let _ = std::fs::remove_file(&temporary);
-            SaveError::Failed(e.to_string())
+        atomic_file::write(&path, json.as_bytes(), overwrite).map_err(|e| {
+            if !overwrite && e.kind() == std::io::ErrorKind::AlreadyExists {
+                SaveError::Exists(path.clone())
+            } else {
+                SaveError::Failed(e.to_string())
+            }
         })?;
         self.scanned = false;
         Ok(path)
@@ -215,7 +228,15 @@ mod tests {
         assert_eq!(sanitize("a/b\\c:d").as_deref(), Some("a_b_c_d"));
         assert_eq!(sanitize("...").as_deref(), None);
         assert_eq!(sanitize("con").as_deref(), Some("con_"));
-        assert_eq!(sanitize("COM1.txt").as_deref(), Some("COM1.txt_"));
+        assert_eq!(sanitize("COM1.txt").as_deref(), Some("COM1_.txt"));
+        assert_eq!(sanitize("NUL.wav").as_deref(), Some("NUL_.wav"));
+        assert_eq!(sanitize("LPT².txt").as_deref(), Some("LPT²_.txt"));
+        assert_eq!(sanitize("CONIN$").as_deref(), Some("CONIN$_"));
+        assert_eq!(sanitize("CON .txt").as_deref(), Some("CON _.txt"));
+        assert_eq!(sanitize("COM10.txt").as_deref(), Some("COM10.txt"));
+        let long = sanitize(&format!("CON.{}", "x".repeat(100))).unwrap();
+        assert!(long.starts_with("CON_."));
+        assert_eq!(long.chars().count(), MAX_NAME);
         assert_eq!(sanitize(&"x".repeat(200)).map(|s| s.len()), Some(64));
         assert!(matches("Ambient Hall", "hall"));
         assert!(matches("Ambient Hall", " "));

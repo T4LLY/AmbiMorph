@@ -1,6 +1,7 @@
 //! Preset list, selection actions, save/export and the JSON text panel.
 use super::{Category, SCOPES, Selected, apply, candidate, target_text};
 use crate::controllers::file_dialog::{self, Kind};
+use crate::controllers::prefs::Field;
 use crate::controllers::preset_library::{SaveError, matches, scope_name};
 use crate::editor::actions::Actions;
 use crate::editor::{EditorModel, Snapshot};
@@ -156,7 +157,7 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
             }
         });
     if favorite_changed {
-        model.prefs.save();
+        model.prefs.save(Field::Favorites);
     }
 }
 
@@ -170,6 +171,7 @@ fn selection_actions(
     actions: &mut Actions,
 ) {
     theme::error(ui, &model.presets.library.error.clone());
+    theme::error(ui, &model.prefs.error.clone());
     let selected = model.presets.selected.clone();
     let selected_preset: Option<(String, Result<Preset, String>)> = match &selected {
         Some(Selected::File(path)) => model

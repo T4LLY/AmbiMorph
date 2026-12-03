@@ -1,5 +1,5 @@
 //! Settings: GUI scale, policies, IR limits, host info, preset folder.
-use crate::controllers::prefs::{SCALE_RANGE, sanitize_scale};
+use crate::controllers::prefs::{Field, SCALE_RANGE, sanitize_scale};
 use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
 use crate::widgets::caption;
@@ -21,7 +21,7 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
             if response.drag_stopped() || (response.changed() && !response.dragged()) {
                 model.prefs.prefs.gui_scale = sanitize_scale(scale);
                 ui.ctx().set_zoom_factor(model.prefs.prefs.gui_scale);
-                model.prefs.save();
+                model.prefs.save(Field::GuiScale);
             } else if response.dragged() {
                 model.prefs.prefs.gui_scale = scale;
             }
@@ -91,13 +91,13 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                 } else {
                     model.prefs.prefs.preset_dir = Some(path);
                 }
-                model.prefs.save();
+                model.prefs.save(Field::PresetDir);
                 model.presets.library.set_dir(model.prefs.preset_dir());
             }
             if ui.button("Default").clicked() {
                 model.prefs.prefs.preset_dir = None;
                 model.presets.folder_input.clear();
-                model.prefs.save();
+                model.prefs.save(Field::PresetDir);
                 model.presets.library.set_dir(model.prefs.preset_dir());
             }
         });

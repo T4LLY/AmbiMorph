@@ -1,4 +1,5 @@
 //! IR page state: slots, explicit limits and offline worker jobs.
+use super::analysis::Measurement;
 use super::generate;
 use crate::controllers::ir_jobs::{IrJob, describe};
 use crate::widgets::waveform::{Cache, View};
@@ -46,7 +47,7 @@ pub(super) enum Output {
         asset: Arc<IrAsset>,
         edits: Vec<Edit>,
     },
-    Analysis(Vec<BandMeasurement>),
+    Analysis(Measurement),
 }
 
 #[derive(Default)]
@@ -62,10 +63,24 @@ pub(super) struct Slot {
     pub(super) failed_edits: Option<Vec<Edit>>,
     rendering_edits: Option<Vec<Edit>>,
     pub(super) error: String,
-    pub(super) analysis: Option<Vec<BandMeasurement>>,
+    analysis: Option<Measurement>,
 }
 
 impl Slot {
+    fn replace_result(&mut self, asset: Arc<IrAsset>) {
+        self.result = Some(asset);
+        self.analysis = None;
+    }
+
+    pub(super) fn analysis_for(
+        &self,
+        edges: &[f64],
+        config: DecayAnalysis,
+    ) -> Option<&[BandMeasurement]> {
+        let result = self.result.as_ref()?;
+        self.analysis.as_ref()?.matching(result, edges, config)
+    }
+
     pub(super) fn needs_render(&self) -> bool {
         self.original.is_some() && self.edits != self.rendered
     }
@@ -287,12 +302,11 @@ impl IrPage {
                     }
                     slot.failed_edits = None;
                     slot.original = Some(Arc::clone(&asset));
-                    slot.result = Some(asset);
+                    slot.replace_result(asset);
                     slot.source = source;
                     let had_steps = !slot.edits.is_empty();
                     slot.edits.clear();
                     slot.rendered.clear();
-                    slot.analysis = None;
                     slot.error = if had_steps {
                         "New source: the previous recipe was cleared".into()
                     } else {
@@ -301,12 +315,12 @@ impl IrPage {
                 }
                 Ok(Output::Rendered { asset, edits }) => {
                     slot.failed_edits = None;
-                    slot.result = Some(asset);
+                    slot.replace_result(asset);
                     slot.rendered = edits;
                     slot.error.clear();
                 }
-                Ok(Output::Analysis(bands)) => {
-                    slot.analysis = Some(bands);
+                Ok(Output::Analysis(measurement)) => {
+                    slot.analysis = Some(measurement);
                     slot.error.clear();
                 }
                 Err(error) => {
@@ -348,7 +362,7 @@ impl IrPage {
                 continue;
             };
             if slot.edits.is_empty() {
-                slot.result = Some(original);
+                slot.replace_result(original);
                 slot.rendered.clear();
                 continue;
             }
@@ -503,6 +517,34 @@ pub(super) fn start_generation(page: &mut IrPage, draft: &Settings, spec: Prepar
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn restoring_original_invalidates_edited_analysis() {
+        let mut page = IrPage::default();
+        let original = Arc::new(IrAsset::from_channels(48_000, vec![vec![0.25; 64]], 64).unwrap());
+        let edited = Arc::new(IrAsset::from_channels(48_000, vec![vec![0.5; 64]], 64).unwrap());
+        let slot = &mut page.slots[0];
+        slot.original = Some(original.clone());
+        slot.replace_result(edited.clone());
+        slot.rendered = vec![Edit::GainDb(6.0)];
+        slot.analysis = Some(Measurement {
+            asset_id: edited.content_id(),
+            edges: page.analysis_edges.clone(),
+            config: page.analysis,
+            bands: Vec::new(),
+        });
+        assert!(
+            slot.analysis_for(&page.analysis_edges, page.analysis)
+                .is_some()
+        );
+        page.schedule_renders(1.0);
+        let slot = &page.slots[0];
+        assert_eq!(
+            slot.result.as_ref().unwrap().content_id(),
+            original.content_id()
+        );
+        assert!(slot.analysis.is_none());
+    }
 
     #[test]
     fn unchanged_inflight_recipe_is_not_cancelled() {

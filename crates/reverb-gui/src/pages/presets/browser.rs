@@ -1,5 +1,5 @@
 //! Preset list, selection actions, save/export and the JSON text panel.
-use super::{Category, SCOPES, Selected, apply, candidate, target_text};
+use super::{Category, SCOPES, Selected, apply, apply_file, candidate, target_text};
 use crate::controllers::file_dialog::{self, Kind};
 use crate::controllers::prefs::Field;
 use crate::controllers::preset_library::{SaveError, matches, scope_name};
@@ -101,7 +101,7 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
                         favorite_changed = true;
                     }
                     let selected = page.selected == Some(Selected::File(entry.path.clone()));
-                    let (name, scope) = match &entry.preset {
+                    let (name, scope) = match &entry.validation {
                         Ok(_) => (
                             RichText::new(&entry.name),
                             RichText::new(scope.map_or("—", scope_name)).color(palette::TEXT_DIM),
@@ -112,7 +112,7 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
                         ),
                     };
                     let mut response = ui.add(row(selected, name, scope, ui.available_width()));
-                    if let Err(e) = &entry.preset {
+                    if let Err(e) = &entry.validation {
                         response = response.on_hover_text(e);
                     }
                     if response.clicked() {
@@ -150,7 +150,11 @@ fn preset_list(ui: &mut egui::Ui, model: &mut EditorModel) {
                     ui.end_row();
                 }
             }
-            if rows == 0 {
+            if page.library.busy() {
+                ui.label("");
+                theme::note(ui, "Scanning presets…");
+                ui.end_row();
+            } else if rows == 0 {
                 ui.label("");
                 theme::note(ui, "No presets match");
                 ui.end_row();
@@ -173,28 +177,29 @@ fn selection_actions(
     theme::error(ui, &model.presets.library.error.clone());
     theme::error(ui, &model.prefs.error.clone());
     let selected = model.presets.selected.clone();
-    let selected_preset: Option<(String, Result<Preset, String>)> = match &selected {
+    let selected_preset = match &selected {
         Some(Selected::File(path)) => model
             .presets
             .library
             .entries
             .iter()
             .find(|e| &e.path == path)
-            .map(|e| (e.name.clone(), e.preset.clone())),
+            .cloned(),
         _ => None,
     };
     // What applying the selection replaces; shown on the apply buttons.
-    let target = match (&selected, &selected_preset) {
+    let validation = selected_preset.as_ref().map(|entry| &entry.validation);
+    let target = match (&selected, validation) {
         (Some(Selected::Candidate(_)), _) => {
             Some(target_text(Scope::Full, 0, 0, &model.sync.draft))
         }
-        (Some(Selected::File(_)), Some((_, Ok(preset)))) => Some(target_text(
-            preset.scope(),
+        (Some(Selected::File(_)), Some(Ok(scope))) => Some(target_text(
+            *scope,
             model.selection.chain,
             model.selection.module,
             &model.sync.draft,
         )),
-        (Some(Selected::File(_)), Some((_, Err(e)))) => {
+        (Some(Selected::File(_)), Some(Err(e))) => {
             theme::error(ui, &format!("Cannot be applied: {e}"));
             None
         }
@@ -208,8 +213,8 @@ fn selection_actions(
         ),
         None => hint.to_owned(),
     };
-    let can_apply = matches!(selected, Some(Selected::Candidate(_)))
-        || matches!(&selected_preset, Some((_, Ok(_))));
+    let can_apply =
+        matches!(selected, Some(Selected::Candidate(_))) || matches!(validation, Some(Ok(_)));
     let mut audition_clicked = false;
     let mut apply_clicked = false;
     let mut delete_clicked = false;
@@ -225,10 +230,7 @@ fn selection_actions(
             apply.clicked()
         };
         delete_clicked = ui
-            .add_enabled(
-                matches!(selected, Some(Selected::File(_))),
-                egui::Button::new("Delete…"),
-            )
+            .add_enabled(selected_preset.is_some(), egui::Button::new("Delete…"))
             .clicked();
         if ui
             .add_enabled(file_dialog::AVAILABLE, egui::Button::new("Import…"))
@@ -265,15 +267,7 @@ fn selection_actions(
             (Some(Selected::Candidate(i)), _) => {
                 candidate(model, *i, snapshot, now, actions, audition_clicked)
             }
-            (_, Some((name, Ok(preset)))) => apply(
-                model,
-                &name,
-                &preset,
-                snapshot,
-                now,
-                actions,
-                audition_clicked,
-            ),
+            (_, Some(entry)) => apply_file(model, &entry, snapshot, now, actions, audition_clicked),
             _ => {}
         }
     }

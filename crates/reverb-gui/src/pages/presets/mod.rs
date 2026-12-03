@@ -1,6 +1,6 @@
 //! Presets: file library, categories, search, favourites, save/import/
 //! export/delete, audition and partial apply (design.md §10).
-use crate::controllers::preset_library::{Library, scope_name};
+use crate::controllers::preset_library::{Entry, Library, scope_name};
 use crate::editor::actions::Actions;
 use crate::editor::state::Page;
 use crate::editor::{EditorModel, Snapshot};
@@ -197,6 +197,36 @@ pub(super) fn candidate(
     }
 }
 
+/// Decode only when explicitly requested, never while drawing the list.
+fn apply_file(
+    model: &mut EditorModel,
+    entry: &Entry,
+    snapshot: &Snapshot<'_>,
+    now: f64,
+    actions: &mut Actions,
+    audition: bool,
+) {
+    match entry.load() {
+        Ok(preset) => apply(
+            model,
+            &entry.name,
+            &preset,
+            snapshot,
+            now,
+            actions,
+            audition,
+        ),
+        Err(e) => {
+            model.presets.message = format!(
+                "× Not applied ({}): {e}. Current settings kept.",
+                entry.name
+            );
+            model.set_status(model.presets.message.clone(), now);
+            model.presets.library.scan();
+        }
+    }
+}
+
 /// Header preset menu: current name, favourites and quick loads.
 pub(crate) fn quick_menu(
     ui: &mut egui::Ui,
@@ -211,11 +241,9 @@ pub(crate) fn quick_menu(
         None => "Custom".into(),
     };
     let mut open_page = false;
-    let mut chosen: Option<(String, Preset)> = None;
+    let mut chosen: Option<Entry> = None;
     ui.menu_button(label, |ui| {
-        if !model.presets.library.scanned {
-            model.presets.library.scan();
-        }
+        model.presets.library.ensure_scan();
         if ui.button("Browse presets…").clicked() {
             open_page = true;
             ui.close();
@@ -243,7 +271,7 @@ pub(crate) fn quick_menu(
             if shown >= 20 {
                 break;
             }
-            let Ok(preset) = &entry.preset else { continue };
+            let Some(scope) = entry.scope() else { continue };
             shown += 1;
             let favorite = favorites.contains(&entry.name);
             if favorite && !in_favorites {
@@ -253,22 +281,26 @@ pub(crate) fn quick_menu(
             }
             in_favorites = favorite;
             if ui
-                .button(format!("{}  ·  {}", entry.name, scope_name(preset.scope())))
+                .button(format!("{}  ·  {}", entry.name, scope_name(scope)))
                 .clicked()
             {
-                chosen = Some((entry.name.clone(), preset.clone()));
+                chosen = Some(entry.clone());
                 ui.close();
             }
         }
-        if shown == 0 {
+        if model.presets.library.busy() {
+            theme::note(ui, "Scanning presets…");
+        } else if !model.presets.library.error.is_empty() {
+            theme::error(ui, &model.presets.library.error);
+        } else if shown == 0 {
             theme::note(ui, "No saved presets yet");
         }
     });
     if open_page {
         model.page = Page::Presets;
     }
-    if let Some((name, preset)) = chosen {
-        apply(model, &name, &preset, snapshot, now, actions, false);
+    if let Some(entry) = chosen {
+        apply_file(model, &entry, snapshot, now, actions, false);
     }
 }
 
@@ -279,9 +311,7 @@ pub(crate) fn draw(
     now: f64,
     actions: &mut Actions,
 ) {
-    if !model.presets.library.scanned {
-        model.presets.library.scan();
-    }
+    model.presets.library.ensure_scan();
     if let Some(audition) = &model.presets.audition {
         let name = audition.name.clone();
         let mut keep = false;

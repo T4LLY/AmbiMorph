@@ -129,6 +129,7 @@ impl EditorModel {
         pages::hybrid::observe_draft(self);
         pages::ir::tick(self, now);
         self.diagnostics.poll();
+        self.presets.library.poll();
         if snapshot.measure {
             self.load.sample(now, snapshot.load);
         }
@@ -193,6 +194,7 @@ impl EditorModel {
         if self.validator.busy()
             || self.ir.busy()
             || self.diagnostics.busy()
+            || self.presets.library.busy()
             || self.sync.has_local_edits()
         {
             ctx.request_repaint_after(Duration::from_millis(30));

@@ -1,4 +1,5 @@
 //! IR editing and acquisition within the unified Convolution page.
+mod analysis;
 mod generate;
 mod library;
 mod recipe;
@@ -10,6 +11,7 @@ use crate::editor::{EditorModel, Snapshot};
 use crate::theme::{self, palette};
 use crate::widgets::waveform::{self, View, Waveform};
 use crate::widgets::{Field, caption, top_row};
+use analysis::Measurement;
 use egui::RichText;
 use reverb_ir::offline::{ALGORITHM_VERSION, Alignment, EditRecipe, analyze, morph};
 use state::{Output, SlotId, start_generation};
@@ -364,12 +366,18 @@ pub(crate) fn draw(ui: &mut egui::Ui, model: &mut EditorModel, snapshot: &Snapsh
                     let edges = page.analysis_edges.clone();
                     let config = page.analysis;
                     page.start(target, "analysis", move |job| {
-                        analyze(&asset, &edges, config, job)
-                            .map(Output::Analysis)
-                            .map_err(describe)
+                        let bands = analyze(&asset, &edges, config, job).map_err(describe)?;
+                        Ok(Output::Analysis(Measurement {
+                            asset_id: asset.content_id(),
+                            edges,
+                            config,
+                            bands,
+                        }))
                     });
                 }
-                if let Some(bands) = &page.slots[target.index()].analysis {
+                if let Some(bands) =
+                    page.slots[target.index()].analysis_for(&page.analysis_edges, page.analysis)
+                {
                     egui::Grid::new("ir_analysis").striped(true).show(ui, |ui| {
                         ui.label("Band");
                         ui.label("Estimated RT60");
